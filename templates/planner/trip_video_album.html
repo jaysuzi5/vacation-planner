@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block html_attrs %}data-bs-theme="dark" data-bs-theme-locked{% endblock %}
+{% block title %}Videos — {{ vacation.name }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+  <!-- Header -->
+  <div class="d-flex align-items-start justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">My Trips</a></li>
+          <li class="breadcrumb-item"><a href="{% url 'vacation_detail' vacation.pk %}">{{ vacation.name }}</a></li>
+          <li class="breadcrumb-item active">Videos</li>
+        </ol>
+      </nav>
+      <h1 class="h2 mb-0"><i class="bi bi-camera-video me-2 text-primary"></i>{{ vacation.name }} — Videos</h1>
+      <p class="text-muted small mt-1 mb-0">{{ videos|length }} video{{ videos|length|pluralize }} &nbsp;·&nbsp; Max upload: {{ max_video_mb }} MB</p>
+    </div>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+      <i class="bi bi-cloud-upload me-1"></i>Add Video
+    </button>
+  </div>
+
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible py-2 mb-3" role="alert">
+    {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <!-- Category filter bar -->
+  {% if categories %}
+  <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
+    <span class="text-muted small me-1">Filter:</span>
+    <button class="btn btn-sm btn-primary filter-pill active" data-cat="all">All</button>
+    {% for cat in categories %}
+    <button class="btn btn-sm btn-outline-primary filter-pill" data-cat="{{ cat.pk }}">{{ cat.name }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Video grid -->
+  {% if videos %}
+  <div class="row g-3" id="video-grid">
+    {% for vid in videos %}
+    <div class="col-6 col-md-4 col-lg-3 video-card"
+         data-video-idx="{{ forloop.counter0 }}"
+         data-category-ids="{% for cat in vid.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">
+      <div class="card h-100 border-0 shadow-sm bg-dark">
+        <div class="position-relative overflow-hidden rounded-top" style="height:180px;background:#111;cursor:pointer;"
+             data-idx="{{ forloop.counter0 }}" onclick="openPlayer({{ forloop.counter0 }})">
+          <video class="video-thumb w-100 h-100" style="object-fit:cover;pointer-events:none;"
+                 preload="metadata" muted playsinline>
+            <source src="{{ vid.video.url }}">
+          </video>
+          <div class="position-absolute inset-0 d-flex align-items-center justify-content-center"
+               style="top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.3);">
+            <div style="width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;">
+              <i class="bi bi-play-fill text-dark" style="font-size:1.4rem;margin-left:3px;"></i>
+            </div>
+          </div>
+          <div class="position-absolute top-0 end-0 m-1 d-flex gap-1 video-actions" style="opacity:0;transition:opacity .15s;">
+            <button class="btn btn-sm btn-light py-0 px-1 edit-video-btn"
+                    data-pk="{{ vid.pk }}"
+                    data-caption="{{ vid.caption|escapejs }}"
+                    data-comment="{{ vid.comment|escapejs }}"
+                    data-cat-ids="{% for cat in vid.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}"
+                    title="Edit" onclick="event.stopPropagation();">
+              <i class="bi bi-pencil" style="font-size:.75rem;"></i>
+            </button>
+            <form method="post" action="{% url 'video_delete' vid.pk %}"
+                  onsubmit="return confirm('Delete this video?');" class="d-inline"
+                  onclick="event.stopPropagation();">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'video_album' vacation.pk %}">
+              <button type="submit" class="btn btn-sm btn-danger py-0 px-1" title="Delete">
+                <i class="bi bi-x-lg" style="font-size:.75rem;"></i>
+              </button>
+            </form>
+          </div>
+          {% if vid.day %}
+          <span class="position-absolute bottom-0 start-0 m-1 badge bg-dark bg-opacity-75 small">
+            {{ vid.day.date|date:"M j" }}
+          </span>
+          {% endif %}
+        </div>
+        <div class="card-body p-2">
+          {% if vid.caption %}
+          <p class="mb-1 small text-truncate text-light" title="{{ vid.caption }}">{{ vid.caption }}</p>
+          {% endif %}
+          {% if vid.categories.all %}
+          <div class="d-flex flex-wrap gap-1">
+            {% for cat in vid.categories.all %}
+            <span class="badge bg-secondary small">{{ cat.name }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-center py-5 text-muted">
+    <i class="bi bi-camera-video" style="font-size:3rem;"></i>
+    <p class="mt-3">No videos yet. Click <strong>Add Video</strong> to get started.</p>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Upload Modal -->
+<div class="modal fade" id="uploadModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-cloud-upload me-2"></i>Add Video</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" enctype="multipart/form-data" id="uploadForm">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Video file <span class="text-muted fw-normal">(max {{ max_video_mb }} MB)</span></label>
+            <input type="file" name="video" id="videoFileInput" class="form-control" accept="video/*" required>
+            <div id="fileSizeError" class="text-danger small mt-1" style="display:none;"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Caption <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="caption" class="form-control" placeholder="Short label…">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comment <span class="fw-normal text-muted">(optional)</span></label>
+            <textarea name="comment" class="form-control" rows="3" placeholder="Tell the story behind this video…"></textarea>
+          </div>
+          {% if categories %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Categories</label>
+            <div class="d-flex flex-wrap gap-2">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="category_ids" value="{{ cat.pk }}" id="ucat{{ cat.pk }}">
+                <label class="form-check-label" for="ucat{{ cat.pk }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">New category <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="new_category" class="form-control" placeholder="e.g. Beach, Sunsets…">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="uploadBtn" class="btn btn-primary">
+            <i class="bi bi-cloud-upload me-1"></i>Upload
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit Video</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" id="editForm">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'video_album' vacation.pk %}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Caption</label>
+            <input type="text" name="caption" id="editCaption" class="form-control" placeholder="Short label…">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comment</label>
+            <textarea name="comment" id="editComment" class="form-control" rows="3" placeholder="Tell the story behind this video…"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Categories</label>
+            <div class="d-flex flex-wrap gap-2" id="editCatCheckboxes">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input edit-cat-check" type="checkbox" name="category_ids"
+                       value="{{ cat.pk }}" id="ecat{{ cat.pk }}">
+                <label class="form-check-label" for="ecat{{ cat.pk }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">New category <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="new_category" id="editNewCat" class="form-control" placeholder="e.g. Beach, Sunsets…">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Fullscreen Video Player -->
+<div id="vplayer" style="display:none;position:fixed;inset:0;z-index:9999;background:#000;
+     flex-direction:column;align-items:center;justify-content:center;">
+  <button id="vp-close" style="position:absolute;top:1rem;right:1rem;background:none;border:none;
+     color:#fff;font-size:2rem;line-height:1;cursor:pointer;z-index:2;">&times;</button>
+  <div id="vp-counter" style="position:absolute;top:1rem;left:1rem;color:rgba(255,255,255,.6);font-size:.9rem;"></div>
+  <button id="vp-prev" style="position:absolute;left:.5rem;top:50%;transform:translateY(-50%);
+     background:rgba(255,255,255,.15);border:none;color:#fff;font-size:2rem;padding:.25rem .75rem;
+     border-radius:.25rem;cursor:pointer;z-index:2;">&#8249;</button>
+  <button id="vp-next" style="position:absolute;right:.5rem;top:50%;transform:translateY(-50%);
+     background:rgba(255,255,255,.15);border:none;color:#fff;font-size:2rem;padding:.25rem .75rem;
+     border-radius:.25rem;cursor:pointer;z-index:2;">&#8250;</button>
+  <video id="vp-video" controls style="max-height:85vh;max-width:96vw;outline:none;"></video>
+  <div id="vp-meta" style="color:rgba(255,255,255,.85);margin-top:.6rem;text-align:center;max-width:80vw;padding:0 3rem;">
+    <p id="vp-caption" style="margin:0 0 .2rem;font-size:1rem;font-weight:500;"></p>
+    <p id="vp-comment" style="margin:0 0 .2rem;font-size:.875rem;color:rgba(255,255,255,.7);white-space:pre-wrap;text-align:left;"></p>
+    <div id="vp-cats" style="font-size:.8rem;color:rgba(255,255,255,.45);"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const MAX_MB = {{ max_video_mb }};
+
+  // ── Video data ────────────────────────────────────────────────────────────
+  const VIDEOS = [
+    {% for vid in videos %}
+    {
+      url: "{{ vid.video.url|escapejs }}",
+      caption: "{{ vid.caption|escapejs }}",
+      comment: "{{ vid.comment|escapejs }}",
+      catIds: [{% for cat in vid.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}],
+      catNames: [{% for cat in vid.categories.all %}"{{ cat.name|escapejs }}"{% if not forloop.last %},{% endif %}{% endfor %}],
+      editUrl: "/videos/{{ vid.pk }}/edit/",
+    },
+    {% endfor %}
+  ];
+
+  let visibleIdxs = VIDEOS.map((_, i) => i);
+  let vpPos = 0;
+
+  // ── Seek thumbnails to first frame ───────────────────────────────────────
+  document.querySelectorAll('.video-thumb').forEach(v => {
+    v.addEventListener('loadedmetadata', function () {
+      this.currentTime = Math.min(0.5, this.duration);
+    });
+  });
+
+  // ── Category filter ───────────────────────────────────────────────────────
+  document.querySelectorAll('.filter-pill').forEach(btn => {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.filter-pill').forEach(b => {
+        b.classList.remove('active', 'btn-primary');
+        b.classList.add('btn-outline-primary');
+      });
+      this.classList.add('active', 'btn-primary');
+      this.classList.remove('btn-outline-primary');
+      const cat = this.dataset.cat;
+      visibleIdxs = [];
+      document.querySelectorAll('.video-card').forEach(card => {
+        const ids = card.dataset.categoryIds ? card.dataset.categoryIds.split(',') : [];
+        const show = cat === 'all' || ids.includes(cat);
+        card.style.display = show ? '' : 'none';
+        if (show) visibleIdxs.push(parseInt(card.dataset.videoIdx));
+      });
+    });
+  });
+
+  // ── Hover: show/hide action buttons ──────────────────────────────────────
+  document.querySelectorAll('.video-card').forEach(card => {
+    const actions = card.querySelector('.video-actions');
+    if (!actions) return;
+    card.addEventListener('mouseenter', () => actions.style.opacity = '1');
+    card.addEventListener('mouseleave', () => actions.style.opacity = '0');
+  });
+
+  // ── Fullscreen player ─────────────────────────────────────────────────────
+  const vplayer = document.getElementById('vplayer');
+  const vpVideo = document.getElementById('vp-video');
+  const vpCaption = document.getElementById('vp-caption');
+  const vpComment = document.getElementById('vp-comment');
+  const vpCats = document.getElementById('vp-cats');
+  const vpCounter = document.getElementById('vp-counter');
+
+  window.openPlayer = function (globalIdx) {
+    const pos = visibleIdxs.indexOf(globalIdx);
+    vpPos = pos >= 0 ? pos : 0;
+    showVideo();
+    vplayer.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  };
+
+  function closePlayer() {
+    vpVideo.pause();
+    vpVideo.src = '';
+    vplayer.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  function showVideo() {
+    const v = VIDEOS[visibleIdxs[vpPos]];
+    vpVideo.src = v.url;
+    vpVideo.load();
+    vpVideo.play().catch(() => {});
+    vpCaption.textContent = v.caption || '';
+    vpComment.textContent = v.comment || '';
+    vpComment.style.display = v.comment ? '' : 'none';
+    vpCats.textContent = v.catNames.length ? v.catNames.join(' · ') : '';
+    vpCounter.textContent = `${vpPos + 1} / ${visibleIdxs.length}`;
+    document.getElementById('vp-prev').style.visibility = vpPos > 0 ? 'visible' : 'hidden';
+    document.getElementById('vp-next').style.visibility = vpPos < visibleIdxs.length - 1 ? 'visible' : 'hidden';
+  }
+
+  function vpNext() { if (vpPos < visibleIdxs.length - 1) { vpPos++; showVideo(); } }
+  function vpPrev() { if (vpPos > 0) { vpPos--; showVideo(); } }
+
+  document.getElementById('vp-close').addEventListener('click', closePlayer);
+  document.getElementById('vp-prev').addEventListener('click', vpPrev);
+  document.getElementById('vp-next').addEventListener('click', vpNext);
+
+  vplayer.addEventListener('click', e => { if (e.target === vplayer) closePlayer(); });
+
+  document.addEventListener('keydown', e => {
+    if (vplayer.style.display === 'none') return;
+    if (e.key === 'Escape') closePlayer();
+    else if (e.key === 'ArrowRight') vpNext();
+    else if (e.key === 'ArrowLeft') vpPrev();
+  });
+
+  // ── Client-side file size check ───────────────────────────────────────────
+  const fileInput = document.getElementById('videoFileInput');
+  const sizeError = document.getElementById('fileSizeError');
+  const uploadBtn = document.getElementById('uploadBtn');
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      const file = this.files[0];
+      if (!file) return;
+      const mb = file.size / (1024 * 1024);
+      if (mb > MAX_MB) {
+        sizeError.textContent = `File is ${mb.toFixed(1)} MB — exceeds the ${MAX_MB} MB limit.`;
+        sizeError.style.display = '';
+        uploadBtn.disabled = true;
+      } else {
+        sizeError.style.display = 'none';
+        uploadBtn.disabled = false;
+      }
+    });
+  }
+
+  // ── Edit modal ─────────────────────────────────────────────────────────────
+  document.querySelectorAll('.edit-video-btn').forEach(btn => {
+    btn.addEventListener('click', function () {
+      const pk = this.dataset.pk;
+      const catIds = this.dataset.catIds ? this.dataset.catIds.split(',') : [];
+
+      document.getElementById('editForm').action = `/videos/${pk}/edit/`;
+      document.getElementById('editCaption').value = this.dataset.caption;
+      document.getElementById('editComment').value = this.dataset.comment;
+      document.getElementById('editNewCat').value = '';
+
+      document.querySelectorAll('.edit-cat-check').forEach(cb => {
+        cb.checked = catIds.includes(cb.value);
+      });
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('editModal')).show();
+    });
+  });
+})();
+</script>
+{% endblock %}

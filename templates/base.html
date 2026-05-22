@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="light">
+<html lang="en" {% block html_attrs %}data-bs-theme="light"{% endblock %}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -106,6 +106,7 @@
   <script src="{% static 'js/offline-queue.js' %}?v=6"></script>
   <script>
     (function() {
+      if (document.documentElement.hasAttribute('data-bs-theme-locked')) return;
       const stored = localStorage.getItem('theme') || 'light';
       document.documentElement.setAttribute('data-bs-theme', stored);
       const icon = document.getElementById('theme-icon');
@@ -115,6 +116,10 @@
       const btn = document.getElementById('theme-toggle');
       const icon = document.getElementById('theme-icon');
       if (!btn) return;
+      if (document.documentElement.hasAttribute('data-bs-theme-locked')) {
+        btn.style.display = 'none';
+        return;
+      }
       btn.addEventListener('click', function() {
         const current = document.documentElement.getAttribute('data-bs-theme');
         const next = current === 'dark' ? 'light' : 'dark';

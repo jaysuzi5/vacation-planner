@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block html_attrs %}data-bs-theme="dark" data-bs-theme-locked{% endblock %}
+{% block title %}Photo Album — {{ vacation.name }}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+  <!-- Header -->
+  <div class="d-flex align-items-start justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">My Trips</a></li>
+          <li class="breadcrumb-item"><a href="{% url 'vacation_detail' vacation.pk %}">{{ vacation.name }}</a></li>
+          <li class="breadcrumb-item active">Photo Album</li>
+        </ol>
+      </nav>
+      <h1 class="h2 mb-0"><i class="bi bi-images me-2 text-primary"></i>{{ vacation.name }} — Album</h1>
+      <p class="text-muted small mt-1 mb-0">{{ photos|length }} photo{{ photos|length|pluralize }}</p>
+    </div>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+      <i class="bi bi-cloud-upload me-1"></i>Add Photos
+    </button>
+  </div>
+
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible py-2 mb-3" role="alert">
+    {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <!-- Category filter bar -->
+  {% if categories %}
+  <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
+    <span class="text-muted small me-1">Filter:</span>
+    <button class="btn btn-sm btn-primary filter-pill active" data-cat="all">All</button>
+    {% for cat in categories %}
+    <button class="btn btn-sm btn-outline-primary filter-pill" data-cat="{{ cat.pk }}">{{ cat.name }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Photo grid -->
+  {% if photos %}
+  <div class="row g-3" id="photo-grid">
+    {% for photo in photos %}
+    <div class="col-6 col-md-4 col-lg-3 photo-card"
+         data-photo-idx="{{ forloop.counter0 }}"
+         data-category-ids="{% for cat in photo.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">
+      <div class="card h-100 border-0 shadow-sm">
+        <div class="position-relative overflow-hidden rounded-top" style="height:180px;">
+          <img src="{{ photo.image.url }}"
+               alt="{{ photo.caption }}"
+               class="album-thumb w-100 h-100"
+               style="object-fit:cover;cursor:pointer;"
+               data-idx="{{ forloop.counter0 }}"
+               loading="lazy">
+          <div class="position-absolute top-0 end-0 m-1 d-flex gap-1 photo-actions" style="opacity:0;transition:opacity .15s;">
+            <button class="btn btn-sm btn-light py-0 px-1 edit-photo-btn"
+                    data-pk="{{ photo.pk }}"
+                    data-caption="{{ photo.caption|escapejs }}"
+                    data-comment="{{ photo.comment|escapejs }}"
+                    data-cat-ids="{% for cat in photo.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}"
+                    title="Edit"><i class="bi bi-pencil" style="font-size:.75rem;"></i></button>
+            <form method="post" action="{% url 'photo_delete' photo.pk %}"
+                  onsubmit="return confirm('Delete this photo?');" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{% url 'photo_album' vacation.pk %}">
+              <button type="submit" class="btn btn-sm btn-danger py-0 px-1" title="Delete">
+                <i class="bi bi-x-lg" style="font-size:.75rem;"></i>
+              </button>
+            </form>
+          </div>
+          {% if photo.day %}
+          <span class="position-absolute bottom-0 start-0 m-1 badge bg-dark bg-opacity-60 small">
+            {{ photo.day.date|date:"M j" }}
+          </span>
+          {% endif %}
+        </div>
+        <div class="card-body p-2">
+          {% if photo.caption %}
+          <p class="mb-1 small text-truncate" title="{{ photo.caption }}">{{ photo.caption }}</p>
+          {% endif %}
+          {% if photo.categories.all %}
+          <div class="d-flex flex-wrap gap-1">
+            {% for cat in photo.categories.all %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis small">{{ cat.name }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-center py-5 text-muted">
+    <i class="bi bi-images" style="font-size:3rem;"></i>
+    <p class="mt-3">No photos yet. Click <strong>Add Photos</strong> to get started.</p>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- Upload Modal -->
+<div class="modal fade" id="uploadModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-cloud-upload me-2"></i>Add Photo</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Photo</label>
+            <input type="file" name="image" class="form-control" accept="image/*" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Caption <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="caption" class="form-control" placeholder="Short label…">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comment <span class="fw-normal text-muted">(optional)</span></label>
+            <textarea name="comment" class="form-control" rows="3" placeholder="Tell the story behind this photo…"></textarea>
+          </div>
+          {% if categories %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Categories</label>
+            <div class="d-flex flex-wrap gap-2">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="category_ids" value="{{ cat.pk }}" id="ucat{{ cat.pk }}">
+                <label class="form-check-label" for="ucat{{ cat.pk }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endif %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">New category <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="new_category" class="form-control" placeholder="e.g. Beach, Food, Sunsets…">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-cloud-upload me-1"></i>Upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit Photo</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" id="editForm">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'photo_album' vacation.pk %}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Caption</label>
+            <input type="text" name="caption" id="editCaption" class="form-control" placeholder="Short label…">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Comment</label>
+            <textarea name="comment" id="editComment" class="form-control" rows="3" placeholder="Tell the story behind this photo…"></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Categories</label>
+            <div class="d-flex flex-wrap gap-2" id="editCatCheckboxes">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input edit-cat-check" type="checkbox" name="category_ids"
+                       value="{{ cat.pk }}" id="ecat{{ cat.pk }}">
+                <label class="form-check-label" for="ecat{{ cat.pk }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">New category <span class="fw-normal text-muted">(optional)</span></label>
+            <input type="text" name="new_category" id="editNewCat" class="form-control" placeholder="e.g. Beach, Food, Sunsets…">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div id="lightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);
+     align-items:center;justify-content:center;flex-direction:column;">
+  <button id="lb-close" style="position:absolute;top:1rem;right:1rem;background:none;border:none;color:#fff;font-size:2rem;line-height:1;cursor:pointer;">&times;</button>
+  <div style="position:absolute;top:1rem;left:1rem;color:rgba(255,255,255,.7);font-size:.9rem;" id="lb-counter"></div>
+  <button id="lb-prev" style="position:absolute;left:.5rem;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;font-size:2rem;padding:.25rem .75rem;border-radius:.25rem;cursor:pointer;">&#8249;</button>
+  <button id="lb-next" style="position:absolute;right:.5rem;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;font-size:2rem;padding:.25rem .75rem;border-radius:.25rem;cursor:pointer;">&#8250;</button>
+  <img id="lb-img" src="" alt="" style="max-height:88vh;max-width:92vw;object-fit:contain;border-radius:.25rem;user-select:none;">
+  <div id="lb-meta" style="color:rgba(255,255,255,.85);margin-top:.75rem;text-align:center;max-width:70vw;">
+    <p id="lb-caption" style="margin:0 0 .25rem;font-size:1rem;font-weight:500;"></p>
+    <p id="lb-comment" style="margin:0 0 .25rem;font-size:.9rem;color:rgba(255,255,255,.75);white-space:pre-wrap;text-align:left;"></p>
+    <div id="lb-cats" style="font-size:.8rem;color:rgba(255,255,255,.5);"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  // ── Photo data from server ──────────────────────────────────────────────
+  const PHOTOS = [
+    {% for photo in photos %}
+    {
+      url: "{{ photo.image.url|escapejs }}",
+      caption: "{{ photo.caption|escapejs }}",
+      comment: "{{ photo.comment|escapejs }}",
+      catIds: [{% for cat in photo.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}],
+      catNames: [{% for cat in photo.categories.all %}"{{ cat.name|escapejs }}"{% if not forloop.last %},{% endif %}{% endfor %}],
+      editUrl: "{% url 'photo_edit' photo.pk %}",
+    },
+    {% endfor %}
+  ];
+
+  // visible photo indices after filtering
+  let visibleIdxs = PHOTOS.map((_, i) => i);
+  let lbPos = 0; // position within visibleIdxs
+
+  // ── Category filter ─────────────────────────────────────────────────────
+  document.querySelectorAll('.filter-pill').forEach(btn => {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.filter-pill').forEach(b => {
+        b.classList.remove('active', 'btn-primary');
+        b.classList.add('btn-outline-primary');
+      });
+      this.classList.add('active', 'btn-primary');
+      this.classList.remove('btn-outline-primary');
+
+      const cat = this.dataset.cat;
+      visibleIdxs = [];
+      document.querySelectorAll('.photo-card').forEach(card => {
+        const ids = card.dataset.categoryIds ? card.dataset.categoryIds.split(',') : [];
+        const show = cat === 'all' || ids.includes(cat);
+        card.style.display = show ? '' : 'none';
+        if (show) visibleIdxs.push(parseInt(card.dataset.photoIdx));
+      });
+    });
+  });
+
+  // ── Show/hide edit+delete buttons on hover ──────────────────────────────
+  document.querySelectorAll('.photo-card').forEach(card => {
+    const actions = card.querySelector('.photo-actions');
+    if (!actions) return;
+    card.addEventListener('mouseenter', () => actions.style.opacity = '1');
+    card.addEventListener('mouseleave', () => actions.style.opacity = '0');
+  });
+
+  // ── Lightbox ─────────────────────────────────────────────────────────────
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lb-img');
+  const lbCaption = document.getElementById('lb-caption');
+  const lbComment = document.getElementById('lb-comment');
+  const lbCats = document.getElementById('lb-cats');
+  const lbCounter = document.getElementById('lb-counter');
+
+  function openLightbox(globalIdx) {
+    const pos = visibleIdxs.indexOf(globalIdx);
+    lbPos = pos >= 0 ? pos : 0;
+    showLbPhoto();
+    lb.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeLightbox() {
+    lb.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  function showLbPhoto() {
+    const idx = visibleIdxs[lbPos];
+    const p = PHOTOS[idx];
+    lbImg.src = p.url;
+    lbImg.alt = p.caption;
+    lbCaption.textContent = p.caption || '';
+    lbComment.textContent = p.comment || '';
+    lbComment.style.display = p.comment ? '' : 'none';
+    lbCats.textContent = p.catNames.length ? p.catNames.join(' · ') : '';
+    lbCounter.textContent = `${lbPos + 1} / ${visibleIdxs.length}`;
+    document.getElementById('lb-prev').style.visibility = lbPos > 0 ? 'visible' : 'hidden';
+    document.getElementById('lb-next').style.visibility = lbPos < visibleIdxs.length - 1 ? 'visible' : 'hidden';
+  }
+
+  function lbNext() { if (lbPos < visibleIdxs.length - 1) { lbPos++; showLbPhoto(); } }
+  function lbPrev() { if (lbPos > 0) { lbPos--; showLbPhoto(); } }
+
+  document.querySelectorAll('.album-thumb').forEach(img => {
+    img.addEventListener('click', () => openLightbox(parseInt(img.dataset.idx)));
+  });
+
+  document.getElementById('lb-close').addEventListener('click', closeLightbox);
+  document.getElementById('lb-prev').addEventListener('click', lbPrev);
+  document.getElementById('lb-next').addEventListener('click', lbNext);
+
+  lb.addEventListener('click', e => {
+    if (e.target === lb) closeLightbox();
+  });
+
+  document.addEventListener('keydown', e => {
+    if (lb.style.display === 'none') return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowRight') lbNext();
+    else if (e.key === 'ArrowLeft') lbPrev();
+  });
+
+  lb.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.deltaY > 0) lbNext(); else lbPrev();
+  }, { passive: false });
+
+  // ── Edit modal ────────────────────────────────────────────────────────────
+  document.querySelectorAll('.edit-photo-btn').forEach(btn => {
+    btn.addEventListener('click', function () {
+      const pk = this.dataset.pk;
+      const caption = this.dataset.caption;
+      const comment = this.dataset.comment;
+      const catIds = this.dataset.catIds ? this.dataset.catIds.split(',') : [];
+
+      document.getElementById('editForm').action = `/photos/${pk}/edit/`;
+      document.getElementById('editCaption').value = caption;
+      document.getElementById('editComment').value = comment;
+      document.getElementById('editNewCat').value = '';
+
+      document.querySelectorAll('.edit-cat-check').forEach(cb => {
+        cb.checked = catIds.includes(cb.value);
+      });
+
+      const editModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('editModal'));
+      editModal.show();
+    });
+  });
+})();
+</script>
+{% endblock %}

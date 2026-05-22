@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 from functools import cached_property
 from django.contrib.auth.models import User
@@ -43,6 +44,10 @@ class Vacation(models.Model):
     cruise_actual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
     car_rental_actual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
     misc_actual = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+
+    published_token = models.UUIDField(null=True, blank=True, unique=True, default=None)
+    published_html = models.TextField(blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -164,20 +169,91 @@ class JournalEntry(models.Model):
         return reverse('day_journal', kwargs={'pk': self.day.pk})
 
 
+class PhotoCategory(models.Model):
+    vacation = models.ForeignKey('Vacation', on_delete=models.CASCADE, related_name='photo_categories')
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        ordering = ['name']
+        unique_together = ['vacation', 'name']
+
+    def __str__(self):
+        return self.name
+
+
 class DayPhoto(models.Model):
-    day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='photos')
+    vacation = models.ForeignKey(Vacation, on_delete=models.CASCADE, related_name='photos', null=True, blank=True)
+    day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='day_photos', null=True, blank=True)
     image = models.ImageField(upload_to='journal/%Y/%m/')
     caption = models.CharField(max_length=300, blank=True)
+    comment = models.TextField(blank=True)
+    categories = models.ManyToManyField(PhotoCategory, blank=True, related_name='photos')
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['uploaded_at']
 
     def __str__(self):
-        return f"{self.day} — photo"
+        return f"{self.day or self.vacation} — photo"
 
     def get_absolute_url(self):
-        return reverse('day_journal', kwargs={'pk': self.day.pk})
+        if self.day_id:
+            return reverse('day_journal', kwargs={'pk': self.day_id})
+        return reverse('photo_album', kwargs={'pk': self.vacation_id})
+
+
+class VacationSummary(models.Model):
+    vacation = models.OneToOneField('Vacation', on_delete=models.CASCADE, related_name='summary')
+    content = models.TextField(blank=True)
+    published_token = models.UUIDField(null=True, blank=True, unique=True, default=None)
+    published_html = models.TextField(blank=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.vacation} — summary"
+
+
+class TripVideo(models.Model):
+    vacation = models.ForeignKey(Vacation, on_delete=models.CASCADE, related_name='videos')
+    day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='day_videos', null=True, blank=True)
+    video = models.FileField(upload_to='videos/%Y/%m/')
+    caption = models.CharField(max_length=300, blank=True)
+    comment = models.TextField(blank=True)
+    categories = models.ManyToManyField(PhotoCategory, blank=True, related_name='videos')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['uploaded_at']
+
+    def __str__(self):
+        return f"{self.vacation} — video"
+
+    def get_absolute_url(self):
+        return reverse('video_album', kwargs={'pk': self.vacation_id})
+
+
+class SiteConfig(models.Model):
+    max_video_upload_mb = models.PositiveIntegerField(
+        default=200,
+        help_text='Maximum video upload size in megabytes.',
+    )
+
+    class Meta:
+        verbose_name = 'Site Configuration'
+        verbose_name_plural = 'Site Configuration'
+
+    def __str__(self):
+        return 'Site Configuration'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get(cls):
+        obj, _ = cls.objects.get_or_create(pk=1, defaults={'max_video_upload_mb': 200})
+        return obj
 
 
 class Expense(models.Model):

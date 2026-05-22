@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ vacation.name }} — Travel Journal</title>
+<meta name="description" content="Travel journal for {{ vacation.name }}{% if vacation.start_date %} — {{ vacation.start_date|date:'F Y' }}{% endif %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.7;
+    color: #1a1a2e;
+    background: #fafaf8;
+  }
+
+  /* ── Hero ─────────────────────────────────────────────────────────────── */
+  .hero {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    color: #fff;
+    padding: 4rem 1.5rem 3rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  }
+  .hero-eyebrow {
+    font-size: .8rem;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,.5);
+    margin: 0 0 .75rem;
+  }
+  .hero h1 {
+    font-family: 'Lora', Georgia, serif;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 600;
+    margin: 0 0 .75rem;
+    letter-spacing: -.01em;
+  }
+  .hero-meta {
+    font-size: .95rem;
+    color: rgba(255,255,255,.65);
+    margin: 0;
+  }
+  .hero-meta span + span::before { content: ' · '; }
+
+  /* ── Main layout ──────────────────────────────────────────────────────── */
+  .container {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 1.25rem;
+  }
+
+  /* ── Day section ──────────────────────────────────────────────────────── */
+  .day-section { padding: 3rem 0 0; }
+  .day-section + .day-section {
+    border-top: 1px solid #e8e8e0;
+    margin-top: 2rem;
+  }
+  .day-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .day-date {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 1.6rem;
+    font-weight: 600;
+    color: #1a1a2e;
+    margin: 0;
+  }
+  .day-meta {
+    font-size: .85rem;
+    color: #888;
+    margin: 0;
+  }
+
+  /* ── Journal entries ──────────────────────────────────────────────────── */
+  .entry {
+    margin-bottom: 1.5rem;
+  }
+  .entry-time {
+    font-size: .75rem;
+    color: #aaa;
+    margin: 0 0 .35rem;
+    letter-spacing: .04em;
+  }
+  .entry-text {
+    font-family: 'Lora', Georgia, serif;
+    font-size: 1.05rem;
+    line-height: 1.8;
+    color: #2c2c3e;
+    margin: 0;
+    white-space: pre-wrap;
+  }
+
+  /* ── Photos ───────────────────────────────────────────────────────────── */
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: .75rem;
+    margin: 1.5rem 0;
+  }
+  .photo-item { position: relative; overflow: hidden; border-radius: 6px; }
+  .photo-item img {
+    width: 100%;
+    height: 200px;
+    object-fit: cover;
+    display: block;
+    cursor: pointer;
+    transition: transform .25s ease;
+  }
+  .photo-item:hover img { transform: scale(1.03); }
+  .photo-caption {
+    font-size: .8rem;
+    color: #888;
+    margin: .35rem 0 0;
+    line-height: 1.4;
+  }
+  .photo-comment {
+    font-size: .85rem;
+    color: #555;
+    margin: .25rem 0 0;
+    white-space: pre-wrap;
+    line-height: 1.5;
+  }
+
+  /* ── No-entries day ───────────────────────────────────────────────────── */
+  .day-empty { color: #bbb; font-size: .9rem; font-style: italic; }
+
+  /* ── Footer ───────────────────────────────────────────────────────────── */
+  footer {
+    margin: 4rem 0 0;
+    padding: 2rem 1.25rem;
+    border-top: 1px solid #e8e8e0;
+    text-align: center;
+    font-size: .8rem;
+    color: #bbb;
+  }
+  footer a { color: #bbb; }
+
+  /* ── Lightbox ─────────────────────────────────────────────────────────── */
+  #lb {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(0,0,0,.93);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+  #lb.open { display: flex; }
+  #lb-img {
+    max-height: 88vh;
+    max-width: 92vw;
+    object-fit: contain;
+    border-radius: 4px;
+    user-select: none;
+  }
+  #lb-meta {
+    color: rgba(255,255,255,.8);
+    margin-top: .75rem;
+    text-align: center;
+    max-width: 70vw;
+  }
+  #lb-caption { margin: 0 0 .25rem; font-size: 1rem; }
+  #lb-comment { margin: 0; font-size: .875rem; color: rgba(255,255,255,.6); white-space: pre-wrap; }
+  #lb-counter { position: absolute; top: 1rem; left: 1rem; color: rgba(255,255,255,.5); font-size: .85rem; }
+  #lb-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #fff; font-size: 2rem; cursor: pointer; line-height: 1; }
+  .lb-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(255,255,255,.12);
+    border: none;
+    color: #fff;
+    font-size: 2rem;
+    padding: .25rem .75rem;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  #lb-prev { left: .5rem; }
+  #lb-next { right: .5rem; }
+
+  @media (max-width: 600px) {
+    .photo-grid { grid-template-columns: repeat(2, 1fr); }
+    .photo-item img { height: 140px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Hero -->
+<header class="hero">
+  <p class="hero-eyebrow">Travel Journal</p>
+  <h1>{{ vacation.name }}</h1>
+  <p class="hero-meta">
+    {% if vacation.start_date %}<span>{{ vacation.start_date|date:"F j, Y" }}{% if vacation.end_date %} – {{ vacation.end_date|date:"F j, Y" }}{% endif %}</span>{% endif %}
+    {% if vacation.duration_days %}<span>{{ vacation.duration_days }} day{{ vacation.duration_days|pluralize }}</span>{% endif %}
+  </p>
+</header>
+
+<!-- Journal content -->
+<main class="container">
+
+  {% for day in days %}
+  {% with entries=day.journal_entries.all photos=day.day_photos.all %}
+  {% if entries or photos %}
+  <section class="day-section">
+    <div class="day-header">
+      <h2 class="day-date">{{ day.date|date:"l, F j" }}</h2>
+      {% if day.lodging or day.excursion %}
+      <p class="day-meta">
+        {% if day.lodging %}{{ day.lodging }}{% endif %}
+        {% if day.lodging and day.excursion %} · {% endif %}
+        {% if day.excursion %}{{ day.excursion }}{% endif %}
+      </p>
+      {% endif %}
+    </div>
+
+    {% if entries %}
+    <div class="entries">
+      {% for entry in entries %}
+      <div class="entry">
+        <p class="entry-time">{{ entry.created_at|date:"g:i A" }}</p>
+        <p class="entry-text">{{ entry.text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if photos %}
+    <div class="photo-grid">
+      {% for photo in photos %}
+      <div>
+        <div class="photo-item"
+             data-src="{{ photo.image.url }}"
+             data-caption="{{ photo.caption|escapejs }}"
+             data-comment="{{ photo.comment|escapejs }}"
+             onclick="openLb(this)">
+          <img src="{{ photo.image.url }}" alt="{{ photo.caption }}" loading="lazy">
+        </div>
+        {% if photo.caption %}<p class="photo-caption">{{ photo.caption }}</p>{% endif %}
+        {% if photo.comment %}<p class="photo-comment">{{ photo.comment }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+  </section>
+  {% endif %}
+  {% endwith %}
+  {% endfor %}
+
+</main>
+
+<!-- Footer -->
+<footer>
+  <p>Published on {{ vacation.published_at|date:"F j, Y" }} &nbsp;·&nbsp; <a href="{{ public_url }}">{{ public_url }}</a></p>
+</footer>
+
+<!-- Lightbox -->
+<div id="lb" role="dialog" aria-modal="true">
+  <span id="lb-counter"></span>
+  <button id="lb-close" aria-label="Close">&times;</button>
+  <button class="lb-nav" id="lb-prev" aria-label="Previous">&#8249;</button>
+  <img id="lb-img" src="" alt="">
+  <button class="lb-nav" id="lb-next" aria-label="Next">&#8250;</button>
+  <div id="lb-meta">
+    <p id="lb-caption"></p>
+    <p id="lb-comment"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const items = Array.from(document.querySelectorAll('.photo-item'));
+  let cur = 0;
+  const lb = document.getElementById('lb');
+  const lbImg = document.getElementById('lb-img');
+  const lbCaption = document.getElementById('lb-caption');
+  const lbComment = document.getElementById('lb-comment');
+  const lbCounter = document.getElementById('lb-counter');
+
+  function show(i) {
+    cur = i;
+    const el = items[cur];
+    lbImg.src = el.dataset.src;
+    lbCaption.textContent = el.dataset.caption || '';
+    lbComment.textContent = el.dataset.comment || '';
+    lbComment.style.display = el.dataset.comment ? '' : 'none';
+    lbCounter.textContent = (cur + 1) + ' / ' + items.length;
+    document.getElementById('lb-prev').style.visibility = cur > 0 ? 'visible' : 'hidden';
+    document.getElementById('lb-next').style.visibility = cur < items.length - 1 ? 'visible' : 'hidden';
+  }
+
+  window.openLb = function (el) {
+    show(items.indexOf(el));
+    lb.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  };
+
+  function close() {
+    lb.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('lb-close').addEventListener('click', close);
+  document.getElementById('lb-prev').addEventListener('click', () => { if (cur > 0) show(cur - 1); });
+  document.getElementById('lb-next').addEventListener('click', () => { if (cur < items.length - 1) show(cur + 1); });
+  lb.addEventListener('click', e => { if (e.target === lb) close(); });
+
+  document.addEventListener('keydown', e => {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft' && cur > 0) show(cur - 1);
+    else if (e.key === 'ArrowRight' && cur < items.length - 1) show(cur + 1);
+  });
+
+  lb.addEventListener('wheel', e => {
+    if (!lb.classList.contains('open')) return;
+    e.preventDefault();
+    if (e.deltaY > 0 && cur < items.length - 1) show(cur + 1);
+    else if (e.deltaY < 0 && cur > 0) show(cur - 1);
+  }, { passive: false });
+})();
+</script>
+
+</body>
+</html>

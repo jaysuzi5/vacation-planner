@@ -30,9 +30,52 @@
       <button id="save-offline-btn" class="btn btn-outline-secondary btn-sm no-print">
         <i class="bi bi-wifi-off me-1"></i>Save Offline
       </button>
+      <a href="{% url 'vacation_summary' vacation.pk %}" class="btn btn-outline-secondary btn-sm no-print">
+        <i class="bi bi-file-richtext me-1"></i>Summary
+      </a>
+      <a href="{% url 'photo_album' vacation.pk %}" class="btn btn-outline-secondary btn-sm no-print">
+        <i class="bi bi-images me-1"></i>Album
+      </a>
+      <a href="{% url 'video_album' vacation.pk %}" class="btn btn-outline-secondary btn-sm no-print">
+        <i class="bi bi-camera-video me-1"></i>Videos
+      </a>
       <a href="{% url 'vacation_recap' vacation.pk %}" class="btn btn-outline-secondary btn-sm no-print">
         <i class="bi bi-journal-bookmark me-1"></i>Recap
       </a>
+      {% if is_owner %}
+      {% if vacation.published_at %}
+      <div class="d-flex gap-1 no-print">
+        <a href="{% url 'journal_public' vacation.published_token %}" target="_blank" rel="noopener"
+           class="btn btn-success btn-sm">
+          <i class="bi bi-globe2 me-1"></i>Published
+        </a>
+        <button class="btn btn-outline-success btn-sm" id="copyLinkBtn"
+                data-url="{% url 'journal_public' vacation.published_token %}">
+          <i class="bi bi-clipboard"></i>
+        </button>
+        <form method="post" action="{% url 'journal_publish' vacation.pk %}" class="d-inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-secondary btn-sm" title="Re-publish (update snapshot)">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+        </form>
+        <form method="post" action="{% url 'journal_unpublish' vacation.pk %}" class="d-inline"
+              onsubmit="return confirm('Unpublish? The public link will stop working.');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-danger btn-sm" title="Unpublish">
+            <i class="bi bi-eye-slash"></i>
+          </button>
+        </form>
+      </div>
+      {% else %}
+      <form method="post" action="{% url 'journal_publish' vacation.pk %}" class="d-inline no-print">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-globe2 me-1"></i>Publish Journal
+        </button>
+      </form>
+      {% endif %}
+      {% endif %}
       <a href="{% url 'vacation_edit' vacation.pk %}" class="btn btn-outline-secondary btn-sm no-print">
         <i class="bi bi-pencil me-1"></i>Edit Trip
       </a>
@@ -183,7 +226,7 @@
       <div class="card-footer p-0 no-print">
         <a href="{% url 'day_journal' day.pk %}" class="btn btn-outline-secondary w-100 rounded-0 rounded-bottom border-0">
           <i class="bi bi-journal-richtext me-1"></i>Journal
-          {% with total=day.journal_entries.count|add:day.photos.count %}
+          {% with total=day.journal_entries.count|add:day.day_photos.count %}
           {% if total %}<span class="badge bg-secondary ms-1">{{ total }}</span>{% endif %}
           {% endwith %}
         </a>
@@ -353,5 +396,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 });
+
+(function () {
+  const btn = document.getElementById('copyLinkBtn');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    const url = window.location.origin + btn.dataset.url;
+    navigator.clipboard.writeText(url).then(() => {
+      btn.innerHTML = '<i class="bi bi-check-lg"></i>';
+      setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 2000);
+    });
+  });
+})();
 </script>
 {% endblock %}

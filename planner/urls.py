@@ -19,6 +19,27 @@ urlpatterns = [
 
     # Photos
     path('photos/<int:pk>/delete/', views.DayPhotoDeleteView.as_view(), name='photo_delete'),
+    path('photos/<int:pk>/edit/', views.PhotoEditView.as_view(), name='photo_edit'),
+
+    # Album
+    path('vacations/<int:pk>/album/', views.PhotoAlbumView.as_view(), name='photo_album'),
+
+    # Videos
+    path('vacations/<int:pk>/videos/', views.VideoAlbumView.as_view(), name='video_album'),
+    path('videos/<int:pk>/edit/', views.VideoEditView.as_view(), name='video_edit'),
+    path('videos/<int:pk>/delete/', views.VideoDeleteView.as_view(), name='video_delete'),
+
+    # Published journal (public — no auth)
+    path('journal/<uuid:token>/', views.PublicJournalView.as_view(), name='journal_public'),
+    path('vacations/<int:pk>/publish/', views.PublishJournalView.as_view(), name='journal_publish'),
+    path('vacations/<int:pk>/unpublish/', views.UnpublishJournalView.as_view(), name='journal_unpublish'),
+
+    # Vacation summary
+    path('vacations/<int:pk>/summary/', views.VacationSummaryEditView.as_view(), name='vacation_summary'),
+    path('vacations/<int:pk>/summary/generate/', views.SummaryItineraryTemplateView.as_view(), name='summary_generate'),
+    path('vacations/<int:pk>/summary/publish/', views.PublishSummaryView.as_view(), name='summary_publish'),
+    path('vacations/<int:pk>/summary/unpublish/', views.UnpublishSummaryView.as_view(), name='summary_unpublish'),
+    path('summary/<uuid:token>/', views.PublicSummaryView.as_view(), name='summary_public'),
 
     # Journal entries
     path('journal-entries/<int:pk>/delete/', views.JournalEntryDeleteView.as_view(), name='journal_entry_delete'),

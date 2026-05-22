@@ -58,7 +58,7 @@
   <!-- Day-by-Day -->
   {% if days %}
   {% for day in days %}
-  {% with entries=day.journal_entries.all photos=day.photos.all %}
+  {% with entries=day.journal_entries.all photos=day.day_photos.all %}
   <div class="day-section mb-5">
     <h4 class="border-bottom pb-2 mb-3">{{ day.date|date:"l, F j, Y" }}</h4>
 

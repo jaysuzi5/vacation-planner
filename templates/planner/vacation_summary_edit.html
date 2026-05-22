@@ -1,0 +1,409 @@
+{% extends "base.html" %}
+{% block title %}Summary — {{ vacation.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+  .editor-wrap { display: flex; gap: 1rem; height: calc(100vh - 220px); min-height: 480px; }
+  .editor-pane { display: flex; flex-direction: column; flex: 1 1 50%; }
+  .preview-pane { flex: 1 1 50%; display: flex; flex-direction: column; }
+  #summaryContent {
+    flex: 1;
+    resize: none;
+    font-family: 'Courier New', monospace;
+    font-size: .875rem;
+    line-height: 1.6;
+    border-radius: 0 0 .375rem .375rem;
+  }
+  #previewFrame {
+    flex: 1;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0 0 .375rem .375rem;
+    background: #fff;
+  }
+  .toolbar { border-radius: .375rem .375rem 0 0; border-bottom: 0; }
+  @media (max-width: 900px) {
+    .editor-wrap { flex-direction: column; height: auto; }
+    .editor-pane { height: 50vh; }
+    .preview-pane { height: 50vh; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3 px-3 px-lg-4">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1">
+          <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">My Trips</a></li>
+          <li class="breadcrumb-item"><a href="{% url 'vacation_detail' vacation.pk %}">{{ vacation.name }}</a></li>
+          <li class="breadcrumb-item active">Summary</li>
+        </ol>
+      </nav>
+      <h1 class="h4 mb-0"><i class="bi bi-file-richtext me-2 text-primary"></i>{{ vacation.name }} — Summary</h1>
+    </div>
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      {% if summary.published_at %}
+      <a href="{% url 'summary_public' summary.published_token %}" target="_blank" rel="noopener"
+         class="btn btn-success btn-sm"><i class="bi bi-globe2 me-1"></i>Published</a>
+      <button class="btn btn-outline-success btn-sm" id="copyLinkBtn"
+              data-url="{% url 'summary_public' summary.published_token %}">
+        <i class="bi bi-clipboard"></i>
+      </button>
+      <form method="post" action="{% url 'summary_publish' vacation.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-secondary btn-sm" title="Re-publish">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+      </form>
+      <form method="post" action="{% url 'summary_unpublish' vacation.pk %}" class="d-inline"
+            onsubmit="return confirm('Unpublish? The public link will stop working.');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger btn-sm" title="Unpublish">
+          <i class="bi bi-eye-slash"></i>
+        </button>
+      </form>
+      {% else %}
+      <form method="post" action="{% url 'summary_publish' vacation.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-success btn-sm">
+          <i class="bi bi-globe2 me-1"></i>Publish
+        </button>
+      </form>
+      {% endif %}
+      <button form="summaryForm" type="submit" class="btn btn-primary btn-sm">
+        <i class="bi bi-floppy me-1"></i>Save
+      </button>
+    </div>
+  </div>
+
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible py-2 mb-2" role="alert">
+    {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <form id="summaryForm" method="post" class="h-100">
+    {% csrf_token %}
+
+    <!-- Editor + Preview -->
+    <div class="editor-wrap">
+
+      <!-- Editor pane -->
+      <div class="editor-pane">
+        <div class="toolbar card-header d-flex flex-wrap gap-1 align-items-center border rounded-top p-2">
+          <!-- Formatting -->
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fmt('bold')" title="Bold"><i class="bi bi-type-bold"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fmt('italic')" title="Italic"><i class="bi bi-type-italic"></i></button>
+          <div class="dropdown">
+            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">H</button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" onclick="wrap('h2');return false;">Heading 2</a></li>
+              <li><a class="dropdown-item" href="#" onclick="wrap('h3');return false;">Heading 3</a></li>
+              <li><a class="dropdown-item" href="#" onclick="wrap('h4');return false;">Heading 4</a></li>
+            </ul>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="wrap('p')" title="Paragraph"><i class="bi bi-paragraph"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="insertHr()" title="Divider"><i class="bi bi-dash-lg"></i></button>
+          <div class="vr mx-1"></div>
+          <!-- Media -->
+          <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#photoPickerModal">
+            <i class="bi bi-image me-1"></i>Photo
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#videoPickerModal">
+            <i class="bi bi-camera-video me-1"></i>Video
+          </button>
+          <div class="vr mx-1"></div>
+          <!-- Itinerary -->
+          <button type="button" class="btn btn-sm btn-outline-warning" id="genItineraryBtn">
+            <i class="bi bi-magic me-1"></i>From Itinerary
+          </button>
+        </div>
+        <textarea id="summaryContent" name="content" class="form-control flex-1"
+                  placeholder="Write your vacation summary here. HTML tags are supported for styling.&#10;&#10;Use the toolbar to insert photos, videos, or generate a starter from your itinerary."
+                  spellcheck="true">{{ summary.content }}</textarea>
+      </div>
+
+      <!-- Preview pane -->
+      <div class="preview-pane">
+        <div class="toolbar card-header d-flex align-items-center border rounded-top p-2 gap-2">
+          <span class="small text-muted"><i class="bi bi-eye me-1"></i>Live Preview</span>
+          <span class="badge bg-secondary-subtle text-secondary-emphasis small ms-auto">renders your HTML</span>
+        </div>
+        <iframe id="previewFrame" title="Preview"></iframe>
+      </div>
+
+    </div>
+  </form>
+
+</div>
+
+<!-- Photo Picker Modal -->
+<div class="modal fade" id="photoPickerModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-image me-2"></i>Insert Photo</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        {% if photos %}
+        <div class="row g-2">
+          {% for photo in photos %}
+          <div class="col-6 col-md-3 col-lg-2">
+            <div class="position-relative cursor-pointer photo-pick-item" style="cursor:pointer;"
+                 data-url="{{ photo.image.url }}"
+                 data-caption="{{ photo.caption|escapejs }}"
+                 data-comment="{{ photo.comment|escapejs }}">
+              <img src="{{ photo.image.url }}" alt="{{ photo.caption }}"
+                   class="img-fluid rounded" style="width:100%;height:120px;object-fit:cover;">
+              {% if photo.caption %}
+              <p class="small text-muted mt-1 mb-0 text-truncate">{{ photo.caption }}</p>
+              {% endif %}
+              <div class="position-absolute inset-0 d-flex align-items-center justify-content-center
+                          bg-primary bg-opacity-50 rounded pick-overlay"
+                   style="top:0;left:0;right:0;bottom:0;opacity:0;transition:.15s;">
+                <i class="bi bi-plus-circle-fill text-white" style="font-size:1.5rem;"></i>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted fst-italic">No photos in the album yet.</p>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <div class="me-auto small text-muted">
+          <label class="me-2"><input type="checkbox" id="photoWithCaption" checked class="me-1">Include caption</label>
+          <label><input type="checkbox" id="photoWithComment" class="me-1">Include comment</label>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Video Picker Modal -->
+<div class="modal fade" id="videoPickerModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-camera-video me-2"></i>Insert Video</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        {% if videos %}
+        <div class="row g-2">
+          {% for vid in videos %}
+          <div class="col-6 col-md-3 col-lg-2">
+            <div class="position-relative video-pick-item" style="cursor:pointer;"
+                 data-url="{{ vid.video.url }}"
+                 data-caption="{{ vid.caption|escapejs }}"
+                 data-comment="{{ vid.comment|escapejs }}">
+              <div class="rounded bg-dark d-flex align-items-center justify-content-center"
+                   style="height:120px;overflow:hidden;">
+                <video style="width:100%;height:100%;object-fit:cover;pointer-events:none;"
+                       preload="metadata" muted playsinline>
+                  <source src="{{ vid.video.url }}">
+                </video>
+              </div>
+              {% if vid.caption %}
+              <p class="small text-muted mt-1 mb-0 text-truncate">{{ vid.caption }}</p>
+              {% endif %}
+              <div class="position-absolute inset-0 d-flex align-items-center justify-content-center
+                          bg-primary bg-opacity-50 rounded pick-overlay"
+                   style="top:0;left:0;right:0;bottom:0;opacity:0;transition:.15s;">
+                <i class="bi bi-plus-circle-fill text-white" style="font-size:1.5rem;"></i>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted fst-italic">No videos in the album yet.</p>
+        {% endif %}
+      </div>
+      <div class="modal-footer">
+        <div class="me-auto small text-muted">
+          <label class="me-2"><input type="checkbox" id="videoWithCaption" checked class="me-1">Include caption</label>
+          <label><input type="checkbox" id="videoWithComment" class="me-1">Include comment</label>
+        </div>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ta = document.getElementById('summaryContent');
+const frame = document.getElementById('previewFrame');
+
+// ── Live preview ─────────────────────────────────────────────────────────────
+const PREVIEW_CSS = `
+  body { font-family: 'Georgia', serif; padding: 1.5rem; color: #1a1a2e; line-height: 1.7; max-width: 100%; }
+  h1,h2,h3,h4 { font-family: Georgia, serif; color: #1a1a2e; margin-top: 1.5em; }
+  h2 { font-size: 1.5rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; }
+  h3 { font-size: 1.2rem; }
+  p { margin: .75em 0; }
+  img { max-width: 100%; height: auto; border-radius: 4px; display: block; margin: .75rem auto; }
+  video { max-width: 100%; border-radius: 4px; display: block; margin: .75rem auto; }
+  figure { margin: 1rem 0; }
+  figcaption { font-size: .85rem; color: #888; text-align: center; margin-top: .35rem; }
+  hr { border: none; border-top: 1px solid #e0e0e0; margin: 1.5rem 0; }
+  blockquote { border-left: 3px solid #ccc; margin: 1rem 0; padding: .5rem 1rem; color: #555; }
+`;
+
+function updatePreview() {
+  const doc = frame.contentDocument || frame.contentWindow.document;
+  doc.open();
+  doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <style>${PREVIEW_CSS}</style></head><body>${ta.value}</body></html>`);
+  doc.close();
+}
+
+ta.addEventListener('input', updatePreview);
+updatePreview();
+
+// ── Formatting helpers ────────────────────────────────────────────────────────
+function getSelection() {
+  const start = ta.selectionStart, end = ta.selectionEnd;
+  return { start, end, text: ta.value.substring(start, end) };
+}
+
+function replaceSelection(newText) {
+  const s = getSelection();
+  ta.value = ta.value.substring(0, s.start) + newText + ta.value.substring(s.end);
+  ta.selectionStart = ta.selectionEnd = s.start + newText.length;
+  ta.focus();
+  updatePreview();
+}
+
+function insertAtCursor(text) {
+  const pos = ta.selectionStart;
+  ta.value = ta.value.substring(0, pos) + text + ta.value.substring(pos);
+  ta.selectionStart = ta.selectionEnd = pos + text.length;
+  ta.focus();
+  updatePreview();
+}
+
+window.fmt = function (tag) {
+  const s = getSelection();
+  if (s.text) {
+    replaceSelection(`<${tag}>${s.text}</${tag}>`);
+  } else {
+    const ph = tag === 'bold' ? 'bold text' : tag === 'italic' ? 'italic text' : 'text';
+    const t = tag === 'bold' ? 'strong' : tag === 'italic' ? 'em' : tag;
+    insertAtCursor(`<${t}>${ph}</${t}>`);
+  }
+};
+
+window.wrap = function (tag) {
+  const s = getSelection();
+  const inner = s.text || (tag.startsWith('h') ? 'Heading' : 'Paragraph text');
+  replaceSelection(`<${tag}>${inner}</${tag}>\n`);
+};
+
+window.insertHr = function () { insertAtCursor('\n<hr>\n'); };
+
+// ── Generate from itinerary ───────────────────────────────────────────────────
+document.getElementById('genItineraryBtn').addEventListener('click', function () {
+  const msg = ta.value.trim()
+    ? 'This will replace your current content with the itinerary template. Continue?'
+    : null;
+  if (msg && !confirm(msg)) return;
+
+  fetch('{% url "summary_generate" vacation.pk %}', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCsrf() },
+  })
+    .then(r => r.json())
+    .then(data => {
+      ta.value = data.html;
+      updatePreview();
+      ta.focus();
+    });
+});
+
+function getCsrf() {
+  const c = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith('csrftoken='));
+  return c ? c.split('=')[1] : '';
+}
+
+// ── Photo insert ──────────────────────────────────────────────────────────────
+document.querySelectorAll('.photo-pick-item').forEach(item => {
+  const overlay = item.querySelector('.pick-overlay');
+  item.addEventListener('mouseenter', () => overlay.style.opacity = '1');
+  item.addEventListener('mouseleave', () => overlay.style.opacity = '0');
+  item.addEventListener('click', function () {
+    const url = this.dataset.url;
+    const caption = this.dataset.caption;
+    const comment = this.dataset.comment;
+    const withCaption = document.getElementById('photoWithCaption').checked;
+    const withComment = document.getElementById('photoWithComment').checked;
+
+    let html = `<figure>\n  <img src="${url}" alt="${caption || ''}">\n`;
+    const parts = [];
+    if (withCaption && caption) parts.push(caption);
+    if (withComment && comment) parts.push(comment);
+    if (parts.length) html += `  <figcaption>${parts.join(' — ')}</figcaption>\n`;
+    html += `</figure>\n`;
+
+    insertAtCursor(html);
+    bootstrap.Modal.getInstance(document.getElementById('photoPickerModal')).hide();
+  });
+});
+
+// ── Video insert ──────────────────────────────────────────────────────────────
+document.querySelectorAll('.video-pick-item').forEach(item => {
+  const overlay = item.querySelector('.pick-overlay');
+  item.addEventListener('mouseenter', () => overlay.style.opacity = '1');
+  item.addEventListener('mouseleave', () => overlay.style.opacity = '0');
+
+  // seek thumbnail
+  const vid = item.querySelector('video');
+  if (vid) {
+    vid.addEventListener('loadedmetadata', function () {
+      this.currentTime = Math.min(0.5, this.duration);
+    });
+  }
+
+  item.addEventListener('click', function () {
+    const url = this.dataset.url;
+    const caption = this.dataset.caption;
+    const comment = this.dataset.comment;
+    const withCaption = document.getElementById('videoWithCaption').checked;
+    const withComment = document.getElementById('videoWithComment').checked;
+
+    let html = `<figure>\n  <video controls>\n    <source src="${url}">\n  </video>\n`;
+    const parts = [];
+    if (withCaption && caption) parts.push(caption);
+    if (withComment && comment) parts.push(comment);
+    if (parts.length) html += `  <figcaption>${parts.join(' — ')}</figcaption>\n`;
+    html += `</figure>\n`;
+
+    insertAtCursor(html);
+    bootstrap.Modal.getInstance(document.getElementById('videoPickerModal')).hide();
+  });
+});
+
+// ── Copy link ─────────────────────────────────────────────────────────────────
+const copyBtn = document.getElementById('copyLinkBtn');
+if (copyBtn) {
+  copyBtn.addEventListener('click', function () {
+    const url = window.location.origin + this.dataset.url;
+    navigator.clipboard.writeText(url).then(() => {
+      this.innerHTML = '<i class="bi bi-check-lg"></i>';
+      setTimeout(() => { this.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 2000);
+    });
+  });
+}
+</script>
+{% endblock %}

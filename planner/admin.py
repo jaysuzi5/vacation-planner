@@ -1,5 +1,7 @@
 from django.contrib import admin
-from .models import Vacation, Day, Expense
+from django.http import HttpResponseRedirect
+from django.urls import reverse
+from .models import Vacation, Day, Expense, SiteConfig
 
 
 class ExpenseInline(admin.TabularInline):
@@ -35,3 +37,20 @@ class ExpenseAdmin(admin.ModelAdmin):
     list_display = ['description', 'category', 'amount', 'day']
     list_filter = ['category', 'day__vacation__user']
     search_fields = ['description', 'day__vacation__name']
+
+
+@admin.register(SiteConfig)
+class SiteConfigAdmin(admin.ModelAdmin):
+    fields = ['max_video_upload_mb']
+
+    def has_add_permission(self, request):
+        return not SiteConfig.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        obj, _ = SiteConfig.objects.get_or_create(pk=1, defaults={'max_video_upload_mb': 200})
+        return HttpResponseRedirect(
+            reverse('admin:planner_siteconfig_change', args=[obj.pk])
+        )

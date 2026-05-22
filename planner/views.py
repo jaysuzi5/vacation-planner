@@ -1,5 +1,6 @@
 import calendar as _cal
 import json as _json
+import uuid
 from collections import defaultdict
 from datetime import date as _date
 from decimal import Decimal, InvalidOperation
@@ -8,14 +9,20 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db.models import F, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.views import View
 from django.views.generic import (
     ListView, DetailView, CreateView, UpdateView, DeleteView
 )
-from .models import Vacation, Day, Expense, JournalEntry, DayPhoto, VacationSavings, FamilyLink
+from .models import (
+    Vacation, Day, Expense, JournalEntry,
+    DayPhoto, PhotoCategory, TripVideo, SiteConfig,
+    VacationSummary, VacationSavings, FamilyLink,
+)
 from .forms import VacationForm, DayForm, ExpenseForm
 
 
@@ -602,7 +609,7 @@ class DayJournalView(LoginRequiredMixin, View):
             'day': day,
             'vacation': day.vacation,
             'journal_entries': day.journal_entries.all(),
-            'photos': day.photos.all(),
+            'photos': day.day_photos.all(),
             'is_owner': day.vacation.user == request.user,
         })
 
@@ -620,9 +627,11 @@ class DayJournalView(LoginRequiredMixin, View):
             img = request.FILES.get('image')
             if img:
                 DayPhoto.objects.create(
+                    vacation=day.vacation,
                     day=day,
                     image=img,
                     caption=request.POST.get('caption', ''),
+                    comment=request.POST.get('comment', ''),
                 )
                 messages.success(request, 'Photo added.')
             else:
@@ -632,14 +641,22 @@ class DayJournalView(LoginRequiredMixin, View):
 
 class DayPhotoDeleteView(LoginRequiredMixin, View):
     def post(self, request, pk):
-        photo = get_object_or_404(DayPhoto.objects.select_related('day__vacation'), pk=pk)
-        if not photo.day.vacation.can_access(request.user):
+        photo = get_object_or_404(
+            DayPhoto.objects.select_related('day__vacation', 'vacation'), pk=pk
+        )
+        vacation = photo.vacation or (photo.day.vacation if photo.day else None)
+        if not vacation or not vacation.can_access(request.user):
             raise PermissionDenied
-        day_pk = photo.day.pk
+        day_pk = photo.day_id
+        next_url = request.POST.get('next', '')
         photo.image.delete(save=False)
         photo.delete()
         messages.success(request, 'Photo deleted.')
-        return redirect('day_journal', pk=day_pk)
+        if next_url:
+            return redirect(next_url)
+        if day_pk:
+            return redirect('day_journal', pk=day_pk)
+        return redirect('photo_album', pk=vacation.pk)
 
 
 class JournalEntryDeleteView(LoginRequiredMixin, View):
@@ -659,10 +676,332 @@ class VacationRecapView(LoginRequiredMixin, View):
         if not vacation.can_access(request.user):
             raise PermissionDenied
         days = vacation.days.prefetch_related(
-            'expenses', 'journal_entries', 'photos'
+            'expenses', 'journal_entries', 'day_photos'
         ).all()
         return render(request, 'planner/vacation_recap.html', {
             'vacation': vacation,
             'days': days,
             'budget_rows': vacation.budget_rows(),
         })
+
+
+class PhotoAlbumView(LoginRequiredMixin, View):
+    def _get_vacation(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if not vacation.can_access(request.user):
+            raise PermissionDenied
+        return vacation
+
+    def get(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        photos = (
+            DayPhoto.objects
+            .filter(vacation=vacation)
+            .prefetch_related('categories', 'day')
+            .order_by('uploaded_at')
+        )
+        categories = vacation.photo_categories.all()
+        return render(request, 'planner/trip_album.html', {
+            'vacation': vacation,
+            'photos': photos,
+            'categories': categories,
+            'is_owner': vacation.user == request.user,
+        })
+
+    def post(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        img = request.FILES.get('image')
+        if img:
+            photo = DayPhoto.objects.create(
+                vacation=vacation,
+                image=img,
+                caption=request.POST.get('caption', '').strip(),
+                comment=request.POST.get('comment', '').strip(),
+            )
+            _apply_categories(photo, vacation, request.POST)
+            messages.success(request, 'Photo added.')
+        else:
+            messages.warning(request, 'No file selected.')
+        return redirect('photo_album', pk=vacation.pk)
+
+
+class PhotoEditView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        photo = get_object_or_404(
+            DayPhoto.objects.select_related('vacation'), pk=pk
+        )
+        if not photo.vacation or not photo.vacation.can_access(request.user):
+            raise PermissionDenied
+        photo.caption = request.POST.get('caption', '').strip()
+        photo.comment = request.POST.get('comment', '').strip()
+        photo.save(update_fields=['caption', 'comment'])
+        photo.categories.clear()
+        _apply_categories(photo, photo.vacation, request.POST)
+        messages.success(request, 'Photo updated.')
+        next_url = request.POST.get('next', '')
+        if next_url:
+            return redirect(next_url)
+        return redirect('photo_album', pk=photo.vacation_id)
+
+
+def _apply_categories(media_obj, vacation, post_data):
+    for cat_id in post_data.getlist('category_ids'):
+        try:
+            cat = PhotoCategory.objects.get(pk=int(cat_id), vacation=vacation)
+            media_obj.categories.add(cat)
+        except (PhotoCategory.DoesNotExist, ValueError):
+            pass
+    new_name = post_data.get('new_category', '').strip()
+    if new_name:
+        cat, _ = PhotoCategory.objects.get_or_create(vacation=vacation, name=new_name)
+        media_obj.categories.add(cat)
+
+
+class VideoAlbumView(LoginRequiredMixin, View):
+    def _get_vacation(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if not vacation.can_access(request.user):
+            raise PermissionDenied
+        return vacation
+
+    def get(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        videos = (
+            TripVideo.objects
+            .filter(vacation=vacation)
+            .prefetch_related('categories', 'day')
+            .order_by('uploaded_at')
+        )
+        categories = vacation.photo_categories.all()
+        max_mb = SiteConfig.get().max_video_upload_mb
+        return render(request, 'planner/trip_video_album.html', {
+            'vacation': vacation,
+            'videos': videos,
+            'categories': categories,
+            'is_owner': vacation.user == request.user,
+            'max_video_mb': max_mb,
+        })
+
+    def post(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        vid = request.FILES.get('video')
+        if not vid:
+            messages.warning(request, 'No file selected.')
+            return redirect('video_album', pk=vacation.pk)
+
+        max_bytes = SiteConfig.get().max_video_upload_mb * 1024 * 1024
+        if vid.size > max_bytes:
+            max_mb = SiteConfig.get().max_video_upload_mb
+            messages.error(request, f'Video exceeds the {max_mb} MB limit.')
+            return redirect('video_album', pk=vacation.pk)
+
+        video = TripVideo.objects.create(
+            vacation=vacation,
+            video=vid,
+            caption=request.POST.get('caption', '').strip(),
+            comment=request.POST.get('comment', '').strip(),
+        )
+        _apply_categories(video, vacation, request.POST)
+        messages.success(request, 'Video added.')
+        return redirect('video_album', pk=vacation.pk)
+
+
+class VideoEditView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        video = get_object_or_404(TripVideo.objects.select_related('vacation'), pk=pk)
+        if not video.vacation.can_access(request.user):
+            raise PermissionDenied
+        video.caption = request.POST.get('caption', '').strip()
+        video.comment = request.POST.get('comment', '').strip()
+        video.save(update_fields=['caption', 'comment'])
+        video.categories.clear()
+        _apply_categories(video, video.vacation, request.POST)
+        messages.success(request, 'Video updated.')
+        next_url = request.POST.get('next', '')
+        if next_url:
+            return redirect(next_url)
+        return redirect('video_album', pk=video.vacation_id)
+
+
+class VideoDeleteView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        video = get_object_or_404(TripVideo.objects.select_related('vacation'), pk=pk)
+        if not video.vacation.can_access(request.user):
+            raise PermissionDenied
+        next_url = request.POST.get('next', '')
+        vacation_pk = video.vacation_id
+        video.video.delete(save=False)
+        video.delete()
+        messages.success(request, 'Video deleted.')
+        if next_url:
+            return redirect(next_url)
+        return redirect('video_album', pk=vacation_pk)
+
+
+class PublishJournalView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+
+        days = (
+            vacation.days
+            .prefetch_related('journal_entries', 'day_photos__categories')
+            .order_by('date')
+        )
+
+        if not vacation.published_token:
+            vacation.published_token = uuid.uuid4()
+
+        public_url = request.build_absolute_uri(
+            reverse('journal_public', kwargs={'token': vacation.published_token})
+        )
+        html = render_to_string('planner/published_journal.html', {
+            'vacation': vacation,
+            'days': days,
+            'public_url': public_url,
+        }, request=request)
+
+        vacation.published_html = html
+        vacation.published_at = timezone.now()
+        vacation.save(update_fields=['published_token', 'published_html', 'published_at'])
+
+        messages.success(request, 'Journal published. Anyone with the link can view it.')
+        return redirect('vacation_detail', pk=vacation.pk)
+
+
+class UnpublishJournalView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+        vacation.published_token = None
+        vacation.published_html = ''
+        vacation.published_at = None
+        vacation.save(update_fields=['published_token', 'published_html', 'published_at'])
+        messages.success(request, 'Journal unpublished.')
+        return redirect('vacation_detail', pk=vacation.pk)
+
+
+class PublicJournalView(View):
+    def get(self, request, token):
+        vacation = get_object_or_404(
+            Vacation,
+            published_token=token,
+            published_at__isnull=False,
+        )
+        if not vacation.published_html:
+            return HttpResponse('<h1>Not found</h1>', status=404)
+        return HttpResponse(vacation.published_html, content_type='text/html; charset=utf-8')
+
+
+# ── Vacation Summary ──────────────────────────────────────────────────────────
+
+class VacationSummaryEditView(LoginRequiredMixin, View):
+    def _get_vacation(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+        return vacation
+
+    def get(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        summary, _ = VacationSummary.objects.get_or_create(vacation=vacation)
+        photos = DayPhoto.objects.filter(vacation=vacation).order_by('uploaded_at')
+        videos = TripVideo.objects.filter(vacation=vacation).order_by('uploaded_at')
+        return render(request, 'planner/vacation_summary_edit.html', {
+            'vacation': vacation,
+            'summary': summary,
+            'photos': photos,
+            'videos': videos,
+        })
+
+    def post(self, request, pk):
+        vacation = self._get_vacation(request, pk)
+        summary, _ = VacationSummary.objects.get_or_create(vacation=vacation)
+        summary.content = request.POST.get('content', '')
+        summary.save(update_fields=['content', 'updated_at'])
+        messages.success(request, 'Summary saved.')
+        return redirect('vacation_summary', pk=vacation.pk)
+
+
+class SummaryItineraryTemplateView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+        days = vacation.days.prefetch_related('journal_entries').order_by('date')
+        parts = []
+        if vacation.notes:
+            parts.append(f'<p>{vacation.notes}</p>\n')
+        for day in days:
+            parts.append(f'<h2>{day.date.strftime("%A, %B %-d, %Y")}</h2>\n')
+            if day.lodging:
+                parts.append(f'<p><strong>Lodging:</strong> {day.lodging}</p>\n')
+            if day.excursion:
+                parts.append(f'<p><strong>Excursion:</strong> {day.excursion}</p>\n')
+            if day.notes:
+                parts.append(f'<p>{day.notes}</p>\n')
+            for entry in day.journal_entries.all():
+                parts.append(f'<p>{entry.text}</p>\n')
+            parts.append('\n')
+        return JsonResponse({'html': ''.join(parts)})
+
+
+class PublishSummaryView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+        summary, _ = VacationSummary.objects.get_or_create(vacation=vacation)
+        if not summary.published_token:
+            summary.published_token = uuid.uuid4()
+        photos = (
+            DayPhoto.objects.filter(vacation=vacation)
+            .prefetch_related('categories').order_by('uploaded_at')
+        )
+        videos = (
+            TripVideo.objects.filter(vacation=vacation)
+            .prefetch_related('categories').order_by('uploaded_at')
+        )
+        public_url = request.build_absolute_uri(
+            reverse('summary_public', kwargs={'token': summary.published_token})
+        )
+        html = render_to_string('planner/published_summary.html', {
+            'vacation': vacation,
+            'summary': summary,
+            'photos': photos,
+            'videos': videos,
+            'public_url': public_url,
+        }, request=request)
+        summary.published_html = html
+        summary.published_at = timezone.now()
+        summary.save(update_fields=['published_token', 'published_html', 'published_at'])
+        messages.success(request, 'Summary published.')
+        return redirect('vacation_summary', pk=vacation.pk)
+
+
+class UnpublishSummaryView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if vacation.user != request.user:
+            raise PermissionDenied
+        summary = get_object_or_404(VacationSummary, vacation=vacation)
+        summary.published_token = None
+        summary.published_html = ''
+        summary.published_at = None
+        summary.save(update_fields=['published_token', 'published_html', 'published_at'])
+        messages.success(request, 'Summary unpublished.')
+        return redirect('vacation_summary', pk=vacation.pk)
+
+
+class PublicSummaryView(View):
+    def get(self, request, token):
+        summary = get_object_or_404(
+            VacationSummary,
+            published_token=token,
+            published_at__isnull=False,
+        )
+        if not summary.published_html:
+            return HttpResponse('<h1>Not found</h1>', status=404)
+        return HttpResponse(summary.published_html, content_type='text/html; charset=utf-8')
