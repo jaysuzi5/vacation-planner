@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Videos — {{ vacation.name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; font-size: 1rem; line-height: 1.7; color: #1a1a2e; background: #fafaf8; }
+
+  .hero {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    color: #fff; padding: 4rem 1.5rem 2.5rem; text-align: center; position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: ''; position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  }
+  .hero h1 { font-family: 'Lora', Georgia, serif; font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 600; margin: 0 0 .5rem; letter-spacing: -.01em; position: relative; }
+  .hero-sub { font-size: .95rem; color: rgba(255,255,255,.6); margin: 0; position: relative; }
+  .hero-back { position: relative; display: inline-block; margin-bottom: 1rem; color: rgba(255,255,255,.65); text-decoration: none; font-size: .85rem; }
+  .hero-back:hover { color: #fff; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem; }
+
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .85rem; padding: 2.5rem 0; }
+  .video-thumb-wrap {
+    position: relative; background: #111; border-radius: 6px; overflow: hidden;
+    height: 185px; cursor: pointer;
+  }
+  .video-thumb-wrap video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .play-btn {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.28);
+  }
+  .play-btn div { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.9); display: flex; align-items: center; justify-content: center; }
+  .play-arrow { width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 16px solid #1a1a2e; margin-left: 3px; }
+  .video-meta { padding: .4rem 0 .6rem; }
+  .video-meta .caption { font-size: .82rem; color: #555; margin: 0; font-weight: 500; }
+  .video-meta .comment { font-size: .84rem; color: #444; margin: .15rem 0 0; white-space: pre-wrap; }
+
+  .empty { text-align: center; padding: 5rem 0; color: #aaa; font-size: 1.1rem; }
+
+  #vp {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0,0,0,.95); flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  #vp.open { display: flex; }
+  #vp-video { max-height: 85vh; max-width: 96vw; outline: none; border-radius: 4px; }
+  .lb-meta { color: rgba(255,255,255,.8); margin-top: .6rem; text-align: center; max-width: 80vw; padding: 0 3rem; }
+  .lb-meta .lb-caption { margin: 0 0 .2rem; font-size: 1rem; }
+  .lb-meta .lb-comment { margin: 0; font-size: .875rem; color: rgba(255,255,255,.6); white-space: pre-wrap; }
+  .lb-counter { position: absolute; top: 1rem; left: 1rem; color: rgba(255,255,255,.5); font-size: .85rem; }
+  .lb-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #fff; font-size: 2rem; cursor: pointer; line-height: 1; padding: 0; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.12); border: none; color: #fff; font-size: 2rem; padding: .25rem .75rem; border-radius: 4px; cursor: pointer; z-index: 2; }
+  #vp-prev { left: .5rem; }
+  #vp-next { right: .5rem; }
+
+  footer { margin: 2rem 0 0; padding: 1.25rem; border-top: 1px solid #e8e8e0; text-align: center; font-size: .8rem; color: #bbb; }
+
+  @media (max-width: 600px) {
+    .video-grid { grid-template-columns: repeat(2, 1fr); }
+    .video-thumb-wrap { height: 135px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <a class="hero-back" href="javascript:history.back()">&#8592; Back to summary</a>
+  <h1>&#127909; {{ vacation.name }} — Videos</h1>
+  <p class="hero-sub">{{ videos|length }} video{{ videos|length|pluralize }}</p>
+</header>
+
+<main class="container">
+  {% if videos %}
+  <div class="video-grid">
+    {% for vid in videos %}
+    <div>
+      <div class="video-thumb-wrap" onclick="openVp({{ forloop.counter0 }})">
+        <video preload="metadata" muted playsinline>
+          <source src="{{ vid.video.url }}">
+        </video>
+        <div class="play-btn"><div><div class="play-arrow"></div></div></div>
+      </div>
+      {% if vid.caption or vid.comment %}
+      <div class="video-meta">
+        {% if vid.caption %}<p class="caption">{{ vid.caption }}</p>{% endif %}
+        {% if vid.comment %}<p class="comment">{{ vid.comment }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No videos in this album.</p>
+  {% endif %}
+</main>
+
+<footer><p>{{ vacation.name }}</p></footer>
+
+<div id="vp">
+  <span class="lb-counter" id="vp-counter"></span>
+  <button class="lb-close" id="vp-close">&times;</button>
+  <button class="lb-nav" id="vp-prev">&#8249;</button>
+  <video id="vp-video" controls></video>
+  <button class="lb-nav" id="vp-next">&#8250;</button>
+  <div class="lb-meta">
+    <p class="lb-caption" id="vp-caption"></p>
+    <p class="lb-comment" id="vp-comment"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const VIDEOS = [
+    {% for vid in videos %}
+    { url: "{{ vid.video.url|escapejs }}", caption: "{{ vid.caption|escapejs }}", comment: "{{ vid.comment|escapejs }}" },
+    {% endfor %}
+  ];
+  let cur = 0;
+  const vp = document.getElementById('vp');
+  const vpVideo = document.getElementById('vp-video');
+
+  window.openVp = function (i) { cur = i; show(); vp.classList.add('open'); document.body.style.overflow = 'hidden'; };
+  function close() { vpVideo.pause(); vpVideo.src = ''; vp.classList.remove('open'); document.body.style.overflow = ''; }
+  function show() {
+    const v = VIDEOS[cur];
+    vpVideo.src = v.url;
+    vpVideo.load();
+    vpVideo.play().catch(() => {});
+    document.getElementById('vp-caption').textContent = v.caption || '';
+    document.getElementById('vp-comment').textContent = v.comment || '';
+    document.getElementById('vp-comment').style.display = v.comment ? '' : 'none';
+    document.getElementById('vp-counter').textContent = (cur + 1) + ' / ' + VIDEOS.length;
+    document.getElementById('vp-prev').style.visibility = cur > 0 ? 'visible' : 'hidden';
+    document.getElementById('vp-next').style.visibility = cur < VIDEOS.length - 1 ? 'visible' : 'hidden';
+  }
+  document.getElementById('vp-close').addEventListener('click', close);
+  document.getElementById('vp-prev').addEventListener('click', () => { if (cur > 0) { cur--; show(); } });
+  document.getElementById('vp-next').addEventListener('click', () => { if (cur < VIDEOS.length - 1) { cur++; show(); } });
+  vp.addEventListener('click', e => { if (e.target === vp) close(); });
+  document.addEventListener('keydown', e => {
+    if (!vp.classList.contains('open')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft' && cur > 0) { cur--; show(); }
+    else if (e.key === 'ArrowRight' && cur < VIDEOS.length - 1) { cur++; show(); }
+  });
+
+  document.querySelectorAll('.video-thumb-wrap video').forEach(v => {
+    v.addEventListener('loadedmetadata', function () { this.currentTime = Math.min(0.5, this.duration); });
+  });
+})();
+</script>
+
+</body>
+</html>

@@ -1005,3 +1005,27 @@ class PublicSummaryView(View):
         if not summary.published_html:
             return HttpResponse('<h1>Not found</h1>', status=404)
         return HttpResponse(summary.published_html, content_type='text/html; charset=utf-8')
+
+
+class PublicSummaryPhotosView(View):
+    def get(self, request, token):
+        summary = get_object_or_404(VacationSummary, published_token=token, published_at__isnull=False)
+        vacation = summary.vacation
+        photos = DayPhoto.objects.filter(vacation=vacation).order_by('uploaded_at')
+        return render(request, 'planner/public_photo_album.html', {
+            'vacation': vacation,
+            'photos': photos,
+            'token': token,
+        })
+
+
+class PublicSummaryVideosView(View):
+    def get(self, request, token):
+        summary = get_object_or_404(VacationSummary, published_token=token, published_at__isnull=False)
+        vacation = summary.vacation
+        videos = TripVideo.objects.filter(vacation=vacation).order_by('uploaded_at')
+        return render(request, 'planner/public_video_album.html', {
+            'vacation': vacation,
+            'videos': videos,
+            'token': token,
+        })

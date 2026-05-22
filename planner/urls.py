@@ -40,6 +40,8 @@ urlpatterns = [
     path('vacations/<int:pk>/summary/publish/', views.PublishSummaryView.as_view(), name='summary_publish'),
     path('vacations/<int:pk>/summary/unpublish/', views.UnpublishSummaryView.as_view(), name='summary_unpublish'),
     path('summary/<uuid:token>/', views.PublicSummaryView.as_view(), name='summary_public'),
+    path('summary/<uuid:token>/photos/', views.PublicSummaryPhotosView.as_view(), name='summary_public_photos'),
+    path('summary/<uuid:token>/videos/', views.PublicSummaryVideosView.as_view(), name='summary_public_videos'),
 
     # Journal entries
     path('journal-entries/<int:pk>/delete/', views.JournalEntryDeleteView.as_view(), name='journal_entry_delete'),
