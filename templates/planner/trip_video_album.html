@@ -343,6 +343,13 @@
     else if (e.key === 'ArrowLeft') vpPrev();
   });
 
+  // ── Upload spinner ────────────────────────────────────────────────────────
+  document.getElementById('uploadForm').addEventListener('submit', function () {
+    const btn = document.getElementById('uploadBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Uploading…';
+  });
+
   // ── Client-side file size check ───────────────────────────────────────────
   const fileInput = document.getElementById('videoFileInput');
   const sizeError = document.getElementById('fileSizeError');
