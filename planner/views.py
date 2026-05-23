@@ -1002,20 +1002,35 @@ class PublicSummaryView(View):
             published_token=token,
             published_at__isnull=False,
         )
-        if not summary.published_html:
-            return HttpResponse('<h1>Not found</h1>', status=404)
-        return HttpResponse(summary.published_html, content_type='text/html; charset=utf-8')
+        vacation = summary.vacation
+        photos = DayPhoto.objects.filter(vacation=vacation).prefetch_related('categories').order_by('uploaded_at')
+        videos = TripVideo.objects.filter(vacation=vacation).prefetch_related('categories').order_by('uploaded_at')
+        return render(request, 'planner/published_summary.html', {
+            'vacation': vacation,
+            'summary': summary,
+            'photos': photos,
+            'videos': videos,
+        })
 
 
 class PublicSummaryPhotosView(View):
     def get(self, request, token):
         summary = get_object_or_404(VacationSummary, published_token=token, published_at__isnull=False)
         vacation = summary.vacation
-        photos = DayPhoto.objects.filter(vacation=vacation).order_by('uploaded_at')
+        photos = list(DayPhoto.objects.filter(vacation=vacation).prefetch_related('categories').order_by('uploaded_at'))
+        seen_ids = set()
+        categories = []
+        for p in photos:
+            for c in p.categories.all():
+                if c.id not in seen_ids:
+                    seen_ids.add(c.id)
+                    categories.append(c)
+        categories.sort(key=lambda c: c.name)
         return render(request, 'planner/public_photo_album.html', {
             'vacation': vacation,
             'photos': photos,
             'token': token,
+            'categories': categories,
         })
 
 
@@ -1023,9 +1038,18 @@ class PublicSummaryVideosView(View):
     def get(self, request, token):
         summary = get_object_or_404(VacationSummary, published_token=token, published_at__isnull=False)
         vacation = summary.vacation
-        videos = TripVideo.objects.filter(vacation=vacation).order_by('uploaded_at')
+        videos = list(TripVideo.objects.filter(vacation=vacation).prefetch_related('categories').order_by('uploaded_at'))
+        seen_ids = set()
+        categories = []
+        for v in videos:
+            for c in v.categories.all():
+                if c.id not in seen_ids:
+                    seen_ids.add(c.id)
+                    categories.append(c)
+        categories.sort(key=lambda c: c.name)
         return render(request, 'planner/public_video_album.html', {
             'vacation': vacation,
             'videos': videos,
             'token': token,
+            'categories': categories,
         })

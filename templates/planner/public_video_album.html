@@ -16,7 +16,7 @@
     color: #fff; padding: 4rem 1.5rem 2.5rem; text-align: center; position: relative; overflow: hidden;
   }
   .hero::before {
-    content: ''; position: absolute; inset: 0;
+    content: ''; position: absolute; inset: 0; pointer-events: none;
     background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
   }
   .hero h1 { font-family: 'Lora', Georgia, serif; font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 600; margin: 0 0 .5rem; letter-spacing: -.01em; position: relative; }
@@ -26,7 +26,21 @@
 
   .container { max-width: 1100px; margin: 0 auto; padding: 0 1.25rem; }
 
-  .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .85rem; padding: 2.5rem 0; }
+  /* ── Filter bar ── */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1.75rem 0 .5rem; }
+  .filter-btn {
+    padding: .3rem .85rem; border-radius: 2rem; border: 1px solid #d0d0c8;
+    background: #fff; color: #555; font-size: .8rem; font-weight: 500; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .filter-btn:hover { border-color: #0f3460; color: #0f3460; }
+  .filter-btn.active { background: #0f3460; color: #fff; border-color: #0f3460; }
+  .filter-count { font-size: .75rem; color: rgba(255,255,255,.7); margin-left: .25rem; }
+  .filter-btn:not(.active) .filter-count { color: #999; }
+
+  /* ── Grid ── */
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .85rem; padding: 1.25rem 0 2.5rem; }
+  .video-wrapper.hidden { display: none; }
   .video-thumb-wrap {
     position: relative; background: #111; border-radius: 6px; overflow: hidden;
     height: 185px; cursor: pointer;
@@ -39,10 +53,13 @@
   .play-btn div { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.9); display: flex; align-items: center; justify-content: center; }
   .play-arrow { width: 0; height: 0; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 16px solid #1a1a2e; margin-left: 3px; }
   .video-meta { padding: .4rem 0 .6rem; }
-  .video-meta .caption { font-size: .82rem; color: #555; margin: 0; font-weight: 500; }
-  .video-meta .comment { font-size: .84rem; color: #444; margin: .15rem 0 0; white-space: pre-wrap; }
+  .video-meta .caption { font-size: .82rem; color: #555; margin: 0 0 .3rem; font-weight: 500; }
+  .video-cats { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+  .video-cat { font-size: .72rem; padding: .1rem .55rem; border-radius: 1rem; background: #eef0f8; color: #3a4a7a; border: 1px solid #d4d8ee; }
 
   .empty { text-align: center; padding: 5rem 0; color: #aaa; font-size: 1.1rem; }
+  .no-results { display: none; text-align: center; padding: 3rem 0; color: #aaa; font-size: 1rem; }
+  .no-results.visible { display: block; }
 
   #vp {
     display: none; position: fixed; inset: 0; z-index: 9999;
@@ -50,10 +67,11 @@
     align-items: center; justify-content: center;
   }
   #vp.open { display: flex; }
-  #vp-video { max-height: 85vh; max-width: 96vw; outline: none; border-radius: 4px; }
+  #vp-video { max-height: 80vh; max-width: 96vw; outline: none; border-radius: 4px; }
   .lb-meta { color: rgba(255,255,255,.8); margin-top: .6rem; text-align: center; max-width: 80vw; padding: 0 3rem; }
-  .lb-meta .lb-caption { margin: 0 0 .2rem; font-size: 1rem; }
-  .lb-meta .lb-comment { margin: 0; font-size: .875rem; color: rgba(255,255,255,.6); white-space: pre-wrap; }
+  .lb-meta .lb-caption { margin: 0 0 .3rem; font-size: 1rem; }
+  .lb-meta .lb-cats { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin-top: .3rem; }
+  .lb-meta .lb-cat { font-size: .75rem; padding: .15rem .6rem; border-radius: 1rem; background: rgba(255,255,255,.15); color: rgba(255,255,255,.8); }
   .lb-counter { position: absolute; top: 1rem; left: 1rem; color: rgba(255,255,255,.5); font-size: .85rem; }
   .lb-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #fff; font-size: 2rem; cursor: pointer; line-height: 1; padding: 0; }
   .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.12); border: none; color: #fff; font-size: 2rem; padding: .25rem .75rem; border-radius: 4px; cursor: pointer; z-index: 2; }
@@ -73,29 +91,50 @@
 <header class="hero">
   <a class="hero-back" href="javascript:history.back()">&#8592; Back to summary</a>
   <h1>&#127909; {{ vacation.name }} — Videos</h1>
-  <p class="hero-sub">{{ videos|length }} video{{ videos|length|pluralize }}</p>
+  <p class="hero-sub" id="video-count">{{ videos|length }} video{{ videos|length|pluralize }}</p>
 </header>
 
 <main class="container">
   {% if videos %}
+
+  {% if categories %}
+  <div class="filter-bar">
+    <button class="filter-btn active" data-filter="all">All <span class="filter-count">{{ videos|length }}</span></button>
+    {% for cat in categories %}
+    <button class="filter-btn" data-filter="{{ cat.id }}">{{ cat.name }} <span class="filter-count" id="cat-count-{{ cat.id }}"></span></button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="video-grid">
     {% for vid in videos %}
-    <div>
-      <div class="video-thumb-wrap" onclick="openVp({{ forloop.counter0 }})">
+    <div class="video-wrapper" data-cats="{% for cat in vid.categories.all %}{{ cat.id }} {% endfor %}">
+      <div class="video-thumb-wrap"
+           data-url="{{ vid.video.url }}"
+           data-caption="{{ vid.caption }}"
+           data-cats-json="{% for cat in vid.categories.all %}{{ cat.name }}{% if not forloop.last %}|{% endif %}{% endfor %}"
+           onclick="openVp(this)">
         <video preload="metadata" muted playsinline>
           <source src="{{ vid.video.url }}">
         </video>
         <div class="play-btn"><div><div class="play-arrow"></div></div></div>
       </div>
-      {% if vid.caption or vid.comment %}
+      {% if vid.caption or vid.categories.all %}
       <div class="video-meta">
         {% if vid.caption %}<p class="caption">{{ vid.caption }}</p>{% endif %}
-        {% if vid.comment %}<p class="comment">{{ vid.comment }}</p>{% endif %}
+        {% if vid.categories.all %}
+        <div class="video-cats">
+          {% for cat in vid.categories.all %}<span class="video-cat">{{ cat.name }}</span>{% endfor %}
+        </div>
+        {% endif %}
       </div>
       {% endif %}
     </div>
     {% endfor %}
   </div>
+
+  <p class="no-results" id="no-results">No videos in this category.</p>
+
   {% else %}
   <p class="empty">No videos in this album.</p>
   {% endif %}
@@ -111,48 +150,106 @@
   <button class="lb-nav" id="vp-next">&#8250;</button>
   <div class="lb-meta">
     <p class="lb-caption" id="vp-caption"></p>
-    <p class="lb-comment" id="vp-comment"></p>
+    <div class="lb-cats" id="vp-cats"></div>
   </div>
 </div>
 
 <script>
 (function () {
-  const VIDEOS = [
-    {% for vid in videos %}
-    { url: "{{ vid.video.url|escapejs }}", caption: "{{ vid.caption|escapejs }}", comment: "{{ vid.comment|escapejs }}" },
-    {% endfor %}
-  ];
-  let cur = 0;
   const vp = document.getElementById('vp');
   const vpVideo = document.getElementById('vp-video');
+  let curEl = null;
 
-  window.openVp = function (i) { cur = i; show(); vp.classList.add('open'); document.body.style.overflow = 'hidden'; };
-  function close() { vpVideo.pause(); vpVideo.src = ''; vp.classList.remove('open'); document.body.style.overflow = ''; }
+  function visibleItems() {
+    return Array.from(document.querySelectorAll('.video-wrapper:not(.hidden) .video-thumb-wrap'));
+  }
+
+  window.openVp = function (el) {
+    curEl = el;
+    show();
+    vp.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  };
+
   function show() {
-    const v = VIDEOS[cur];
-    vpVideo.src = v.url;
+    const items = visibleItems();
+    const idx = items.indexOf(curEl);
+    vpVideo.src = curEl.dataset.url;
     vpVideo.load();
     vpVideo.play().catch(() => {});
-    document.getElementById('vp-caption').textContent = v.caption || '';
-    document.getElementById('vp-comment').textContent = v.comment || '';
-    document.getElementById('vp-comment').style.display = v.comment ? '' : 'none';
-    document.getElementById('vp-counter').textContent = (cur + 1) + ' / ' + VIDEOS.length;
-    document.getElementById('vp-prev').style.visibility = cur > 0 ? 'visible' : 'hidden';
-    document.getElementById('vp-next').style.visibility = cur < VIDEOS.length - 1 ? 'visible' : 'hidden';
+    const caption = document.getElementById('vp-caption');
+    caption.textContent = curEl.dataset.caption || '';
+    caption.style.display = curEl.dataset.caption ? '' : 'none';
+    const catsEl = document.getElementById('vp-cats');
+    catsEl.innerHTML = '';
+    if (curEl.dataset.catsJson) {
+      curEl.dataset.catsJson.split('|').forEach(name => {
+        if (!name.trim()) return;
+        const chip = document.createElement('span');
+        chip.className = 'lb-cat';
+        chip.textContent = name.trim();
+        catsEl.appendChild(chip);
+      });
+    }
+    document.getElementById('vp-counter').textContent = items.length > 1 ? (idx + 1) + ' / ' + items.length : '';
+    document.getElementById('vp-prev').style.visibility = idx > 0 ? 'visible' : 'hidden';
+    document.getElementById('vp-next').style.visibility = idx < items.length - 1 ? 'visible' : 'hidden';
   }
+
+  function nav(dir) {
+    const items = visibleItems();
+    const idx = items.indexOf(curEl);
+    const next = idx + dir;
+    if (next >= 0 && next < items.length) { curEl = items[next]; show(); }
+  }
+
+  function close() { vpVideo.pause(); vpVideo.src = ''; vp.classList.remove('open'); document.body.style.overflow = ''; }
+
   document.getElementById('vp-close').addEventListener('click', close);
-  document.getElementById('vp-prev').addEventListener('click', () => { if (cur > 0) { cur--; show(); } });
-  document.getElementById('vp-next').addEventListener('click', () => { if (cur < VIDEOS.length - 1) { cur++; show(); } });
+  document.getElementById('vp-prev').addEventListener('click', () => nav(-1));
+  document.getElementById('vp-next').addEventListener('click', () => nav(1));
   vp.addEventListener('click', e => { if (e.target === vp) close(); });
   document.addEventListener('keydown', e => {
     if (!vp.classList.contains('open')) return;
     if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowLeft' && cur > 0) { cur--; show(); }
-    else if (e.key === 'ArrowRight' && cur < VIDEOS.length - 1) { cur++; show(); }
+    else if (e.key === 'ArrowLeft') nav(-1);
+    else if (e.key === 'ArrowRight') nav(1);
   });
 
   document.querySelectorAll('.video-thumb-wrap video').forEach(v => {
     v.addEventListener('loadedmetadata', function () { this.currentTime = Math.min(0.5, this.duration); });
+  });
+
+  // ── Category filter ──
+  const filterBtns = Array.from(document.querySelectorAll('.filter-btn'));
+  const wrappers = Array.from(document.querySelectorAll('.video-wrapper'));
+  const noResults = document.getElementById('no-results');
+  const countEl = document.getElementById('video-count');
+
+  filterBtns.forEach(btn => {
+    const f = btn.dataset.filter;
+    if (f === 'all') return;
+    const countSpan = btn.querySelector('.filter-count');
+    if (countSpan) {
+      countSpan.textContent = wrappers.filter(w => w.dataset.cats.trim().split(/\s+/).includes(f)).length;
+    }
+  });
+
+  filterBtns.forEach(btn => {
+    btn.addEventListener('click', function () {
+      filterBtns.forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      const f = this.dataset.filter;
+      let visible = 0;
+      wrappers.forEach(w => {
+        const cats = w.dataset.cats.trim().split(/\s+/).filter(Boolean);
+        const show = f === 'all' || cats.includes(f);
+        w.classList.toggle('hidden', !show);
+        if (show) visible++;
+      });
+      if (noResults) noResults.classList.toggle('visible', visible === 0);
+      if (countEl) countEl.textContent = visible + ' video' + (visible !== 1 ? 's' : '');
+    });
   });
 })();
 </script>

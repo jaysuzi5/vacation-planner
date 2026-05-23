@@ -19,7 +19,7 @@
     color: #fff; padding: 5rem 1.5rem 3.5rem; text-align: center; position: relative; overflow: hidden;
   }
   .hero::before {
-    content: ''; position: absolute; inset: 0;
+    content: ''; position: absolute; inset: 0; pointer-events: none;
     background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
   }
   .hero-eyebrow { font-size: .8rem; letter-spacing: .15em; text-transform: uppercase; color: rgba(255,255,255,.5); margin: 0 0 .75rem; }
@@ -55,6 +55,11 @@
   .summary-body video { max-width: 100%; border-radius: 6px; display: block; margin: 1rem auto; }
   .summary-body figure { margin: 1.5rem 0; }
   .summary-body figcaption { font-size: .85rem; color: #888; text-align: center; margin-top: .4rem; font-style: italic; }
+  .summary-body .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 1.5rem 0; align-items: start; }
+  .summary-body .photo-grid figure { margin: 0; }
+  .summary-body .photo-grid img { width: 100%; height: 200px; object-fit: cover; max-height: none; margin: 0; }
+  .summary-body .photo-grid figcaption { font-size: .8rem; }
+  @media (max-width: 640px) { .summary-body .photo-grid { grid-template-columns: repeat(2, 1fr); } }
   .summary-body hr { border: none; border-top: 1px solid #e0e0d8; margin: 2rem 0; }
   .summary-body blockquote { border-left: 3px solid #bbb; margin: 1.25rem 0; padding: .5rem 1.25rem; color: #666; font-style: italic; }
   .summary-body a { color: #0f3460; }
@@ -92,8 +97,8 @@
   </p>
   {% if photos or videos %}
   <nav class="hero-nav">
-    {% if photos %}<a href="/summary/{{ summary.published_token }}/photos/" target="_blank" rel="noopener">&#128247; Photo Album ({{ photos|length }})</a>{% endif %}
-    {% if videos %}<a href="/summary/{{ summary.published_token }}/videos/" target="_blank" rel="noopener">&#127909; Video Album ({{ videos|length }})</a>{% endif %}
+    {% if photos %}<a href="/summary/{{ summary.published_token }}/photos/">&#128247; Photo Album ({{ photos|length }})</a>{% endif %}
+    {% if videos %}<a href="/summary/{{ summary.published_token }}/videos/">&#127909; Video Album ({{ videos|length }})</a>{% endif %}
   </nav>
   {% endif %}
 </header>
@@ -124,6 +129,34 @@
 </div>
 
 <script>
+(function () {
+  // Auto-group consecutive <figure> elements into a photo-grid
+  const body = document.querySelector('.summary-body');
+  if (body) {
+    const processed = new Set();
+    Array.from(body.children).forEach(el => {
+      if (el.tagName !== 'FIGURE' || processed.has(el)) return;
+      const group = [el];
+      let cur = el;
+      while (true) {
+        let sib = cur.nextSibling;
+        while (sib && sib.nodeType === 3 && !sib.textContent.trim()) sib = sib.nextSibling;
+        if (!sib || sib.tagName !== 'FIGURE') break;
+        group.push(sib);
+        processed.add(sib);
+        cur = sib;
+      }
+      if (group.length >= 2) {
+        const grid = document.createElement('div');
+        grid.className = 'photo-grid';
+        el.parentNode.insertBefore(grid, el);
+        group.forEach(fig => grid.appendChild(fig));
+      }
+      processed.add(el);
+    });
+  }
+})();
+
 (function () {
   const items = Array.from(document.querySelectorAll('.summary-body img'));
   if (!items.length) return;

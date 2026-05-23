@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block html_attrs %}data-bs-theme="dark" data-bs-theme-locked{% endblock %}
 {% block title %}Photo Album — {{ vacation.name }}{% endblock %}
 
@@ -18,9 +19,14 @@
       <h1 class="h2 mb-0"><i class="bi bi-images me-2 text-primary"></i>{{ vacation.name }} — Album</h1>
       <p class="text-muted small mt-1 mb-0">{{ photos|length }} photo{{ photos|length|pluralize }}</p>
     </div>
-    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
-      <i class="bi bi-cloud-upload me-1"></i>Add Photos
-    </button>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-secondary btn-sm" id="ss-start-btn">
+        <i class="bi bi-play-fill me-1"></i>Slideshow
+      </button>
+      <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+        <i class="bi bi-cloud-upload me-1"></i>Add Photos
+      </button>
+    </div>
   </div>
 
   {% if messages %}
@@ -215,6 +221,104 @@
   </div>
 </div>
 
+<!-- Slideshow overlay -->
+<div id="ss" role="dialog" aria-label="Slideshow">
+  <div id="ss-a" class="ss-layer"></div>
+  <div id="ss-b" class="ss-layer"></div>
+  <div class="ss-vignette"></div>
+  <div id="ss-progress-wrap"><div id="ss-progress"></div></div>
+  <div id="ss-counter"></div>
+  <div class="ss-info">
+    <p id="ss-caption"></p>
+    <div id="ss-cats"></div>
+  </div>
+  <button class="ss-ctrl" id="ss-close" title="Close (Esc)">&times;</button>
+  <div class="ss-controls">
+    <button class="ss-ctrl" id="ss-prev" title="Previous">&#8249;</button>
+    <button class="ss-ctrl ss-large" id="ss-pp" title="Play / Pause">&#9646;&#9646;</button>
+    <button class="ss-ctrl" id="ss-next" title="Next">&#8250;</button>
+    <select class="ss-speed" id="ss-speed" title="Slide duration">
+      <option value="4000">4s</option>
+      <option value="6000" selected>6s</option>
+      <option value="8000">8s</option>
+      <option value="12000">12s</option>
+    </select>
+    <button class="ss-ctrl ss-active" id="ss-kb-toggle" title="Toggle Ken Burns zoom">&#8690;</button>
+    <button class="ss-ctrl ss-active" id="ss-music-toggle" title="Toggle music">&#9835;</button>
+    <button class="ss-ctrl" id="ss-fs" title="Fullscreen">&#x26F6;</button>
+  </div>
+  <div id="ss-attribution">
+    <a href="http://chriszabriskie.com/preludes/" target="_blank" rel="noopener">Prelude No. 6</a> by
+    <a href="http://chriszabriskie.com/" target="_blank" rel="noopener">Chris Zabriskie</a>
+    is licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+  </div>
+  <audio id="ss-audio" loop src="{% static 'audio/prelude6-chris-zabriskie.mp3' %}"></audio>
+</div>
+
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  #ss {
+    display: none; position: fixed; inset: 0; z-index: 10000;
+    background: #000; overflow: hidden;
+  }
+  #ss.open { display: block; }
+  .ss-layer {
+    position: absolute; inset: 0;
+    background-size: contain; background-position: center; background-repeat: no-repeat;
+    background-color: #000;
+    will-change: transform;
+  }
+  #ss-a { z-index: 1; }
+  #ss-b { z-index: 2; opacity: 0; }
+  .ss-vignette {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0,0,0,.25) 0%, transparent 25%, transparent 60%, rgba(0,0,0,.75) 100%);
+  }
+  .ss-info {
+    position: absolute; bottom: 90px; left: 0; right: 0; z-index: 6;
+    text-align: center; padding: 0 2.5rem; pointer-events: none;
+  }
+  #ss-caption { color: #fff; font-size: 1.15rem; font-weight: 500; margin: 0 0 .5rem; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  #ss-cats { display: flex; gap: .4rem; justify-content: center; flex-wrap: wrap; }
+  .ss-cat { font-size: .75rem; padding: .15rem .65rem; border-radius: 1rem; background: rgba(255,255,255,.18); color: rgba(255,255,255,.9); }
+  #ss-counter {
+    position: absolute; top: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 6;
+    color: rgba(255,255,255,.5); font-size: .82rem; letter-spacing: .05em; pointer-events: none;
+  }
+  #ss-progress-wrap { position: absolute; top: 0; left: 0; right: 0; z-index: 6; height: 3px; background: rgba(255,255,255,.12); }
+  #ss-progress { height: 100%; background: rgba(255,255,255,.6); width: 0%; }
+  .ss-controls {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 7;
+    display: flex; align-items: center; justify-content: center; gap: .6rem;
+    padding: .85rem 1rem 1.1rem;
+    background: linear-gradient(transparent, rgba(0,0,0,.55));
+  }
+  .ss-ctrl {
+    background: rgba(255,255,255,.14); border: none; color: #fff;
+    width: 44px; height: 44px; border-radius: 50%; font-size: 1.2rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background .15s; flex-shrink: 0;
+  }
+  .ss-ctrl:hover { background: rgba(255,255,255,.28); }
+  .ss-ctrl.ss-large { width: 52px; height: 52px; font-size: 1.5rem; }
+  .ss-ctrl.ss-active { background: rgba(100,200,255,.25); color: #7df; }
+  #ss-close { position: absolute; top: 1rem; right: 1rem; z-index: 8; }
+  .ss-speed {
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2);
+    color: #fff; font-size: .78rem; padding: .3rem .6rem; border-radius: 1rem; cursor: pointer;
+    appearance: none; -webkit-appearance: none; outline: none;
+  }
+  .ss-speed option { background: #1a1a2e; color: #fff; }
+  #ss-attribution {
+    position: absolute; bottom: 70px; right: 1rem; z-index: 6;
+    font-size: .62rem; color: rgba(255,255,255,.28); text-align: right;
+    pointer-events: none; line-height: 1.4;
+  }
+  #ss-attribution a { color: rgba(255,255,255,.28); text-decoration: none; pointer-events: auto; }
+  #ss-attribution a:hover { color: rgba(255,255,255,.55); }
+</style>
 {% endblock %}
 
 {% block extra_js %}
@@ -328,6 +432,166 @@
     e.preventDefault();
     if (e.deltaY > 0) lbNext(); else lbPrev();
   }, { passive: false });
+
+  // ── Slideshow ─────────────────────────────────────────────────────────────
+  (function () {
+    const ss = document.getElementById('ss');
+    const layerA = document.getElementById('ss-a');
+    const layerB = document.getElementById('ss-b');
+    const ppBtn  = document.getElementById('ss-pp');
+    const audio  = document.getElementById('ss-audio');
+    const progress = document.getElementById('ss-progress');
+    const speedSel = document.getElementById('ss-speed');
+
+    const FADE = 1200;
+    const KB = [
+      [{ transform: 'scale(1.18) translate(-2.5%, -2%)' },  { transform: 'scale(1.0) translate(2.5%, 2%)' }],
+      [{ transform: 'scale(1.0)  translate(2.5%, 2%)' },    { transform: 'scale(1.18) translate(-2.5%, -2%)' }],
+      [{ transform: 'scale(1.14) translate(2.5%, -2.5%)' }, { transform: 'scale(1.0) translate(-2.5%, 2.5%)' }],
+      [{ transform: 'scale(1.0)  translate(-2.5%, 2.5%)' }, { transform: 'scale(1.14) translate(2.5%, -2.5%)' }],
+      [{ transform: 'scale(1.2)  translate(0, -3%)' },      { transform: 'scale(1.0) translate(0, 3%)' }],
+      [{ transform: 'scale(1.0)  translate(0, 3%)' },       { transform: 'scale(1.2) translate(0, -3%)' }],
+      [{ transform: 'scale(1.15) translate(-3%, 0)' },      { transform: 'scale(1.0) translate(3%, 0)' }],
+      [{ transform: 'scale(1.0)  translate(3%, 0)' },       { transform: 'scale(1.15) translate(-3%, 0)' }],
+    ];
+
+    let ssIdx = 0, active = 0, playing = false;
+    let timer = null, kbAnimA = null, kbAnimB = null;
+    let progressStart = null, progressRaf = null;
+    let kbEnabled = true, musicEnabled = true;
+
+    function getLayers() { return [layerA, layerB]; }
+    function slideDur() { return parseInt(speedSel.value, 10); }
+    function rndKB() { return KB[Math.floor(Math.random() * KB.length)]; }
+
+    function applyKB(layer, anim, dur) {
+      if (anim) { try { anim.cancel(); } catch(e) {} }
+      if (!kbEnabled) { layer.style.transform = 'none'; return null; }
+      return layer.animate(rndKB(), { duration: dur + FADE, easing: 'ease-in-out', fill: 'forwards' });
+    }
+
+    function updateInfo() {
+      const p = PHOTOS[visibleIdxs[ssIdx]];
+      document.getElementById('ss-caption').textContent = p.caption || '';
+      document.getElementById('ss-caption').style.display = p.caption ? '' : 'none';
+      const catsEl = document.getElementById('ss-cats');
+      catsEl.innerHTML = '';
+      (p.catNames || []).forEach(name => {
+        const chip = document.createElement('span');
+        chip.className = 'ss-cat';
+        chip.textContent = name;
+        catsEl.appendChild(chip);
+      });
+      document.getElementById('ss-counter').textContent =
+        visibleIdxs.length > 1 ? (ssIdx + 1) + ' / ' + visibleIdxs.length : '';
+    }
+
+    function startProgress() {
+      const dur = slideDur();
+      progress.style.transition = 'none';
+      progress.style.width = '0%';
+      cancelAnimationFrame(progressRaf);
+      progressStart = performance.now();
+      function tick(now) {
+        const pct = Math.min(100, (now - progressStart) / dur * 100);
+        progress.style.width = pct + '%';
+        if (pct < 100) progressRaf = requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function showSlide(newIdx) {
+      ssIdx = ((newIdx % visibleIdxs.length) + visibleIdxs.length) % visibleIdxs.length;
+      const dur = slideDur();
+      const front = active, back = 1 - active;
+      const lFront = getLayers()[front], lBack = getLayers()[back];
+      lBack.style.backgroundImage = 'url(' + JSON.stringify(PHOTOS[visibleIdxs[ssIdx]].url) + ')';
+      lBack.style.zIndex = '2'; lFront.style.zIndex = '1';
+      lBack.style.opacity = '0'; lBack.style.transition = 'none';
+      if (back === 0) kbAnimA = applyKB(lBack, kbAnimA, dur);
+      else            kbAnimB = applyKB(lBack, kbAnimB, dur);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        lBack.style.transition  = `opacity ${FADE}ms ease-in-out`;
+        lFront.style.transition = `opacity ${FADE}ms ease-in-out`;
+        lBack.style.opacity = '1'; lFront.style.opacity = '0';
+      }));
+      active = back;
+      updateInfo();
+      if (playing) startProgress();
+    }
+
+    function scheduleNext() {
+      clearTimeout(timer);
+      if (playing && visibleIdxs.length > 1) timer = setTimeout(() => { showSlide(ssIdx + 1); scheduleNext(); }, slideDur());
+    }
+
+    function play() {
+      playing = true; ppBtn.innerHTML = '&#9646;&#9646;';
+      scheduleNext(); startProgress();
+      if (musicEnabled) audio.play().catch(() => {});
+    }
+
+    function pause() {
+      playing = false; ppBtn.innerHTML = '&#9654;';
+      clearTimeout(timer); cancelAnimationFrame(progressRaf);
+      progress.style.width = '0%'; audio.pause();
+    }
+
+    function open() {
+      if (!visibleIdxs.length) return;
+      ssIdx = 0; active = 0;
+      layerA.style.backgroundImage = 'url(' + JSON.stringify(PHOTOS[visibleIdxs[0]].url) + ')';
+      layerA.style.opacity = '1'; layerA.style.zIndex = '2'; layerA.style.transition = 'none';
+      layerB.style.opacity = '0'; layerB.style.zIndex = '1';
+      kbAnimA = applyKB(layerA, kbAnimA, slideDur());
+      updateInfo();
+      ss.classList.add('open');
+      document.body.style.overflow = 'hidden';
+      play();
+    }
+
+    function close() {
+      pause(); ss.classList.remove('open'); document.body.style.overflow = '';
+      if (kbAnimA) { try { kbAnimA.cancel(); } catch(e) {} kbAnimA = null; }
+      if (kbAnimB) { try { kbAnimB.cancel(); } catch(e) {} kbAnimB = null; }
+    }
+
+    document.getElementById('ss-start-btn').addEventListener('click', open);
+    document.getElementById('ss-close').addEventListener('click', close);
+    ppBtn.addEventListener('click', () => { playing ? pause() : play(); });
+    document.getElementById('ss-prev').addEventListener('click', () => { clearTimeout(timer); showSlide(ssIdx - 1); if (playing) scheduleNext(); });
+    document.getElementById('ss-next').addEventListener('click', () => { clearTimeout(timer); showSlide(ssIdx + 1); if (playing) scheduleNext(); });
+    speedSel.addEventListener('change', () => { if (playing) { clearTimeout(timer); scheduleNext(); startProgress(); } });
+
+    document.getElementById('ss-kb-toggle').addEventListener('click', function () {
+      kbEnabled = !kbEnabled;
+      this.classList.toggle('ss-active', kbEnabled);
+      if (!kbEnabled) {
+        [layerA, layerB].forEach(l => { try { l.getAnimations().forEach(a => a.cancel()); } catch(e) {} l.style.transform = 'none'; });
+      }
+    });
+
+    audio.volume = 0.55;
+    document.getElementById('ss-music-toggle').addEventListener('click', function () {
+      musicEnabled = !musicEnabled;
+      this.classList.toggle('ss-active', musicEnabled);
+      if (musicEnabled && playing) audio.play().catch(() => {});
+      else audio.pause();
+    });
+
+    document.getElementById('ss-fs').addEventListener('click', () => {
+      if (!document.fullscreenElement) ss.requestFullscreen().catch(() => {});
+      else document.exitFullscreen();
+    });
+
+    document.addEventListener('keydown', e => {
+      if (!ss.classList.contains('open')) return;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') document.getElementById('ss-next').click();
+      else if (e.key === 'ArrowLeft')  document.getElementById('ss-prev').click();
+      else if (e.key === ' ') { e.preventDefault(); ppBtn.click(); }
+    });
+  })();
 
   // ── Upload spinner ────────────────────────────────────────────────────────
   document.getElementById('uploadForm').addEventListener('submit', function () {
