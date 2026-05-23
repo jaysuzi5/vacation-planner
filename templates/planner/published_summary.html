@@ -37,12 +37,7 @@
   .hero-nav a:hover { background: rgba(255,255,255,.22); }
 
   /* ── Layout ───────────────────────────────────────────────────────────── */
-  .container { max-width: 820px; margin: 0 auto; padding: 0 1.25rem; }
-  .section-title {
-    font-family: 'Lora', Georgia, serif; font-size: 1.75rem; font-weight: 600;
-    color: #1a1a2e; margin: 0 0 1.5rem; padding-bottom: .5rem;
-    border-bottom: 2px solid #e8e8e0;
-  }
+  .container { max-width: 1060px; margin: 0 auto; padding: 0 1.25rem; }
 
   /* ── Summary content ──────────────────────────────────────────────────── */
   .summary-body { padding: 3rem 0; }
@@ -51,7 +46,12 @@
   .summary-body h3 { font-family: 'Lora', Georgia, serif; font-size: 1.2rem; color: #2a2a3e; margin-top: 1.5rem; }
   .summary-body h4 { font-size: 1rem; font-weight: 600; color: #2a2a3e; margin-top: 1rem; }
   .summary-body p { margin: .75em 0; color: #2c2c3e; }
-  .summary-body img { max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 1rem auto; }
+  .summary-body img {
+    max-height: 280px; width: auto; max-width: 100%;
+    border-radius: 6px; display: block; margin: 1rem auto;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .summary-body img:hover { opacity: .88; }
   .summary-body video { max-width: 100%; border-radius: 6px; display: block; margin: 1rem auto; }
   .summary-body figure { margin: 1.5rem 0; }
   .summary-body figcaption { font-size: .85rem; color: #888; text-align: center; margin-top: .4rem; font-style: italic; }
@@ -60,15 +60,25 @@
   .summary-body a { color: #0f3460; }
   .summary-body ul, .summary-body ol { color: #2c2c3e; padding-left: 1.5rem; }
 
+  /* ── Lightbox ─────────────────────────────────────────────────────────── */
+  #lb {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0,0,0,.93); flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  #lb.open { display: flex; }
+  #lb-img { max-height: 88vh; max-width: 92vw; object-fit: contain; border-radius: 4px; user-select: none; }
+  #lb-counter { position: absolute; top: 1rem; left: 1rem; color: rgba(255,255,255,.5); font-size: .85rem; }
+  #lb-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #fff; font-size: 2rem; cursor: pointer; line-height: 1; padding: 0; }
+  .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,.12); border: none; color: #fff; font-size: 2rem; padding: .25rem .75rem; border-radius: 4px; cursor: pointer; }
+  #lb-prev { left: .5rem; }
+  #lb-next { right: .5rem; }
+  #lb-meta { color: rgba(255,255,255,.8); margin-top: .75rem; text-align: center; max-width: 70vw; }
+  #lb-caption { margin: 0 0 .2rem; font-size: 1rem; }
+  #lb-comment { margin: 0; font-size: .875rem; color: rgba(255,255,255,.6); }
+
   /* ── Footer ───────────────────────────────────────────────────────────── */
   footer { margin: 3rem 0 0; padding: 1.5rem 1.25rem; border-top: 1px solid #e8e8e0; text-align: center; font-size: .8rem; color: #bbb; }
-
-  @media (max-width: 600px) {
-    .photo-grid { grid-template-columns: repeat(2, 1fr); }
-    .photo-item img { height: 140px; }
-    .video-grid { grid-template-columns: repeat(2, 1fr); }
-    .video-thumb-wrap { height: 130px; }
-  }
 </style>
 </head>
 <body>
@@ -100,6 +110,71 @@
   <p>Published {{ vacation.summary.published_at|date:"F j, Y" }}</p>
 </footer>
 
+<!-- Lightbox -->
+<div id="lb" role="dialog" aria-modal="true">
+  <span id="lb-counter"></span>
+  <button id="lb-close" aria-label="Close">&times;</button>
+  <button class="lb-nav" id="lb-prev" aria-label="Previous">&#8249;</button>
+  <img id="lb-img" src="" alt="">
+  <button class="lb-nav" id="lb-next" aria-label="Next">&#8250;</button>
+  <div id="lb-meta">
+    <p id="lb-caption"></p>
+    <p id="lb-comment"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const items = Array.from(document.querySelectorAll('.summary-body img'));
+  if (!items.length) return;
+  let cur = 0;
+  const lb = document.getElementById('lb');
+  const lbImg = document.getElementById('lb-img');
+  const lbCaption = document.getElementById('lb-caption');
+  const lbComment = document.getElementById('lb-comment');
+  const lbCounter = document.getElementById('lb-counter');
+
+  function show(i) {
+    cur = i;
+    const el = items[cur];
+    lbImg.src = el.src;
+    lbImg.alt = el.alt || '';
+    lbCaption.textContent = el.alt || '';
+    lbCaption.style.display = el.alt ? '' : 'none';
+    lbComment.style.display = 'none';
+    lbCounter.textContent = items.length > 1 ? (cur + 1) + ' / ' + items.length : '';
+    document.getElementById('lb-prev').style.visibility = cur > 0 ? 'visible' : 'hidden';
+    document.getElementById('lb-next').style.visibility = cur < items.length - 1 ? 'visible' : 'hidden';
+  }
+
+  items.forEach((img, i) => {
+    img.addEventListener('click', () => {
+      show(i);
+      lb.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    });
+  });
+
+  function close() { lb.classList.remove('open'); document.body.style.overflow = ''; }
+
+  document.getElementById('lb-close').addEventListener('click', close);
+  document.getElementById('lb-prev').addEventListener('click', () => { if (cur > 0) show(cur - 1); });
+  document.getElementById('lb-next').addEventListener('click', () => { if (cur < items.length - 1) show(cur + 1); });
+  lb.addEventListener('click', e => { if (e.target === lb) close(); });
+  lb.addEventListener('wheel', e => {
+    if (!lb.classList.contains('open')) return;
+    e.preventDefault();
+    if (e.deltaY > 0 && cur < items.length - 1) show(cur + 1);
+    else if (e.deltaY < 0 && cur > 0) show(cur - 1);
+  }, { passive: false });
+  document.addEventListener('keydown', e => {
+    if (!lb.classList.contains('open')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft' && cur > 0) show(cur - 1);
+    else if (e.key === 'ArrowRight' && cur < items.length - 1) show(cur + 1);
+  });
+})();
+</script>
 
 </body>
 </html>
