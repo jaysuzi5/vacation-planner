@@ -189,9 +189,10 @@ class DayPhoto(models.Model):
     comment = models.TextField(blank=True)
     categories = models.ManyToManyField(PhotoCategory, blank=True, related_name='photos')
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:
-        ordering = ['uploaded_at']
+        ordering = ['sort_order', 'uploaded_at']
 
     def __str__(self):
         return f"{self.day or self.vacation} — photo"

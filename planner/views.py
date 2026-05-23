@@ -698,7 +698,7 @@ class PhotoAlbumView(LoginRequiredMixin, View):
             DayPhoto.objects
             .filter(vacation=vacation)
             .prefetch_related('categories', 'day')
-            .order_by('uploaded_at')
+            .order_by('sort_order', 'uploaded_at')
         )
         categories = vacation.photo_categories.all()
         return render(request, 'planner/trip_album.html', {
@@ -723,6 +723,21 @@ class PhotoAlbumView(LoginRequiredMixin, View):
         else:
             messages.warning(request, 'No file selected.')
         return redirect('photo_album', pk=vacation.pk)
+
+
+class ReorderPhotosView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        vacation = get_object_or_404(Vacation, pk=pk)
+        if not vacation.can_access(request.user):
+            raise PermissionDenied
+        try:
+            data = _json.loads(request.body)
+            order = data.get('order', [])
+        except (ValueError, KeyError):
+            return JsonResponse({'error': 'invalid'}, status=400)
+        for i, photo_pk in enumerate(order):
+            DayPhoto.objects.filter(pk=photo_pk, vacation=vacation).update(sort_order=i)
+        return JsonResponse({'ok': True})
 
 
 class PhotoEditView(LoginRequiredMixin, View):

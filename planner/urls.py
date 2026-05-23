@@ -23,6 +23,7 @@ urlpatterns = [
 
     # Album
     path('vacations/<int:pk>/album/', views.PhotoAlbumView.as_view(), name='photo_album'),
+    path('vacations/<int:pk>/album/reorder/', views.ReorderPhotosView.as_view(), name='photo_reorder'),
 
     # Videos
     path('vacations/<int:pk>/videos/', views.VideoAlbumView.as_view(), name='video_album'),

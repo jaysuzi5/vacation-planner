@@ -23,6 +23,9 @@
       <button class="btn btn-outline-secondary btn-sm" id="ss-start-btn">
         <i class="bi bi-play-fill me-1"></i>Slideshow
       </button>
+      <button class="btn btn-outline-secondary btn-sm" id="reorder-btn">
+        <i class="bi bi-arrow-down-up me-1"></i>Reorder
+      </button>
       <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
         <i class="bi bi-cloud-upload me-1"></i>Add Photos
       </button>
@@ -48,11 +51,21 @@
   </div>
   {% endif %}
 
+  <!-- Reorder save bar (hidden until reorder mode) -->
+  <div id="reorder-bar" class="alert alert-info d-none d-flex align-items-center justify-content-between py-2 px-3 mb-3">
+    <span class="small"><i class="bi bi-arrow-down-up me-1"></i>Drag photos to reorder, then save.</span>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-secondary btn-sm" id="reorder-cancel">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="reorder-save">Save Order</button>
+    </div>
+  </div>
+
   <!-- Photo grid -->
   {% if photos %}
   <div class="row g-3" id="photo-grid">
     {% for photo in photos %}
     <div class="col-6 col-md-4 col-lg-3 photo-card"
+         data-pk="{{ photo.pk }}"
          data-photo-idx="{{ forloop.counter0 }}"
          data-category-ids="{% for cat in photo.categories.all %}{{ cat.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">
       <div class="card h-100 border-0 shadow-sm">
@@ -63,6 +76,9 @@
                style="object-fit:cover;cursor:pointer;"
                data-idx="{{ forloop.counter0 }}"
                loading="lazy">
+          <div class="drag-handle position-absolute top-0 start-0 m-1" style="display:none;">
+            <div style="background:rgba(0,0,0,.55);border-radius:4px;padding:2px 6px;color:#fff;font-size:.85rem;cursor:grab;line-height:1.4;">&#x2630;</div>
+          </div>
           <div class="position-absolute top-0 end-0 m-1 d-flex gap-1 photo-actions" style="opacity:0;transition:opacity .15s;">
             <button class="btn btn-sm btn-light py-0 px-1 edit-photo-btn"
                     data-pk="{{ photo.pk }}"
@@ -253,6 +269,7 @@
     is licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
   </div>
   <audio id="ss-audio" loop src="{% static 'audio/prelude6-chris-zabriskie.mp3' %}"></audio>
+  <button id="ss-ctrl-toggle" title="Show / hide controls">&#8964;</button>
 </div>
 
 {% endblock %}
@@ -279,22 +296,29 @@
   .ss-info {
     position: absolute; bottom: 90px; left: 0; right: 0; z-index: 6;
     text-align: center; padding: 0 2.5rem; pointer-events: none;
+    transition: bottom .35s ease-in-out;
   }
-  #ss-caption { color: #fff; font-size: 1.15rem; font-weight: 500; margin: 0 0 .5rem; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
-  #ss-cats { display: flex; gap: .4rem; justify-content: center; flex-wrap: wrap; }
-  .ss-cat { font-size: .75rem; padding: .15rem .65rem; border-radius: 1rem; background: rgba(255,255,255,.18); color: rgba(255,255,255,.9); }
-  #ss-counter {
-    position: absolute; top: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 6;
-    color: rgba(255,255,255,.5); font-size: .82rem; letter-spacing: .05em; pointer-events: none;
-  }
-  #ss-progress-wrap { position: absolute; top: 0; left: 0; right: 0; z-index: 6; height: 3px; background: rgba(255,255,255,.12); }
-  #ss-progress { height: 100%; background: rgba(255,255,255,.6); width: 0%; }
+  #ss.ctrl-hidden .ss-info { bottom: 34px; }
+  #ss-caption { color: #fff; font-size: 1.15rem; font-weight: 500; margin: 0; text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  #ss-cats { display: none; }
+  #ss-counter { display: none; }
+  #ss-progress-wrap { display: none; }
   .ss-controls {
     position: absolute; bottom: 0; left: 0; right: 0; z-index: 7;
     display: flex; align-items: center; justify-content: center; gap: .6rem;
     padding: .85rem 1rem 1.1rem;
     background: linear-gradient(transparent, rgba(0,0,0,.55));
+    transition: transform .35s ease-in-out;
   }
+  #ss.ctrl-hidden .ss-controls { transform: translateY(100%); }
+  #ss-ctrl-toggle {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    z-index: 9; background: rgba(255,255,255,.15); border: none; color: rgba(255,255,255,.8);
+    padding: .3rem 1.6rem .15rem; border-radius: .85rem .85rem 0 0; cursor: pointer;
+    font-size: .95rem; line-height: 1; transition: background .15s, opacity .35s;
+  }
+  #ss-ctrl-toggle:hover { background: rgba(255,255,255,.28); }
+  #ss.ctrl-hidden #ss-ctrl-toggle { opacity: .45; }
   .ss-ctrl {
     background: rgba(255,255,255,.14); border: none; color: #fff;
     width: 44px; height: 44px; border-radius: 50%; font-size: 1.2rem;
@@ -312,12 +336,22 @@
   }
   .ss-speed option { background: #1a1a2e; color: #fff; }
   #ss-attribution {
-    position: absolute; bottom: 70px; right: 1rem; z-index: 6;
-    font-size: .62rem; color: rgba(255,255,255,.28); text-align: right;
-    pointer-events: none; line-height: 1.4;
+    position: absolute; bottom: 56px; right: 1rem; z-index: 6;
+    font-size: .58rem; color: rgba(255,255,255,.14); text-align: right;
+    pointer-events: none; line-height: 1.4; transition: bottom .35s ease-in-out;
   }
-  #ss-attribution a { color: rgba(255,255,255,.28); text-decoration: none; pointer-events: auto; }
-  #ss-attribution a:hover { color: rgba(255,255,255,.55); }
+  #ss-attribution a { color: rgba(255,255,255,.14); text-decoration: none; pointer-events: auto; }
+  #ss-attribution a:hover { color: rgba(255,255,255,.4); }
+  #ss.ctrl-hidden #ss-attribution { bottom: 14px; }
+
+  /* Reorder mode */
+  #photo-grid.reorder-mode .photo-card { cursor: grab; user-select: none; }
+  #photo-grid.reorder-mode .photo-card:active { cursor: grabbing; }
+  #photo-grid.reorder-mode .drag-handle { display: block !important; }
+  #photo-grid.reorder-mode .photo-actions { display: none !important; }
+  #photo-grid.reorder-mode .album-thumb { cursor: grab; }
+  .photo-card.drag-over > .card { outline: 2px dashed #0d6efd; outline-offset: 2px; }
+  .photo-card.dragging { opacity: .4; }
 </style>
 {% endblock %}
 
@@ -545,9 +579,12 @@
       layerB.style.opacity = '0'; layerB.style.zIndex = '1';
       kbAnimA = applyKB(layerA, kbAnimA, slideDur());
       updateInfo();
+      ss.classList.remove('ctrl-hidden');
       ss.classList.add('open');
       document.body.style.overflow = 'hidden';
       play();
+      clearTimeout(ctrlTimeout);
+      ctrlTimeout = setTimeout(hideControls, 5000);
     }
 
     function close() {
@@ -584,6 +621,41 @@
       else document.exitFullscreen();
     });
 
+    // Collapsible controls
+    const ctrlToggleBtn = document.getElementById('ss-ctrl-toggle');
+    let ctrlTimeout = null;
+
+    function showControls() {
+      ss.classList.remove('ctrl-hidden');
+      ctrlToggleBtn.innerHTML = '&#8964;';
+      ctrlToggleBtn.title = 'Hide controls';
+      clearTimeout(ctrlTimeout);
+      ctrlTimeout = setTimeout(hideControls, 5000);
+    }
+
+    function hideControls() {
+      ss.classList.add('ctrl-hidden');
+      ctrlToggleBtn.innerHTML = '&#8963;';
+      ctrlToggleBtn.title = 'Show controls';
+      clearTimeout(ctrlTimeout);
+    }
+
+    ctrlToggleBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      ss.classList.contains('ctrl-hidden') ? showControls() : hideControls();
+    });
+
+    ss.addEventListener('click', e => {
+      if (!e.target.closest('.ss-controls') && !e.target.closest('#ss-ctrl-toggle') && !e.target.closest('#ss-close')) {
+        ss.classList.contains('ctrl-hidden') ? showControls() : hideControls();
+      }
+    });
+
+    document.querySelector('#ss .ss-controls').addEventListener('click', () => {
+      clearTimeout(ctrlTimeout);
+      ctrlTimeout = setTimeout(hideControls, 5000);
+    });
+
     document.addEventListener('keydown', e => {
       if (!ss.classList.contains('open')) return;
       if (e.key === 'Escape') close();
@@ -599,6 +671,102 @@
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Uploading…';
   });
+
+  // ── Photo reorder (drag-and-drop) ────────────────────────────────────────
+  (function () {
+    const grid = document.getElementById('photo-grid');
+    if (!grid) return;
+    const reorderBtn = document.getElementById('reorder-btn');
+    const reorderBar = document.getElementById('reorder-bar');
+    const saveBtn    = document.getElementById('reorder-save');
+    const cancelBtn  = document.getElementById('reorder-cancel');
+    const REORDER_URL = '/vacations/{{ vacation.pk }}/album/reorder/';
+
+    let dragged = null;
+
+    function enterReorder() {
+      grid.classList.add('reorder-mode');
+      reorderBar.classList.remove('d-none');
+      reorderBtn.classList.add('btn-warning');
+      reorderBtn.classList.remove('btn-outline-secondary');
+      grid.querySelectorAll('.photo-card').forEach(card => {
+        card.setAttribute('draggable', 'true');
+      });
+    }
+
+    function exitReorder() {
+      grid.classList.remove('reorder-mode');
+      reorderBar.classList.add('d-none');
+      reorderBtn.classList.remove('btn-warning');
+      reorderBtn.classList.add('btn-outline-secondary');
+      grid.querySelectorAll('.photo-card').forEach(card => {
+        card.setAttribute('draggable', 'false');
+        card.classList.remove('drag-over', 'dragging');
+      });
+    }
+
+    reorderBtn.addEventListener('click', () => {
+      grid.classList.contains('reorder-mode') ? exitReorder() : enterReorder();
+    });
+    cancelBtn.addEventListener('click', () => { location.reload(); });
+
+    grid.addEventListener('dragstart', e => {
+      dragged = e.target.closest('.photo-card');
+      if (!dragged) return;
+      dragged.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+
+    grid.addEventListener('dragend', () => {
+      if (dragged) dragged.classList.remove('dragging');
+      grid.querySelectorAll('.photo-card').forEach(c => c.classList.remove('drag-over'));
+      dragged = null;
+    });
+
+    grid.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const target = e.target.closest('.photo-card');
+      if (!target || target === dragged) return;
+      grid.querySelectorAll('.photo-card').forEach(c => c.classList.remove('drag-over'));
+      target.classList.add('drag-over');
+    });
+
+    grid.addEventListener('dragleave', e => {
+      const target = e.target.closest('.photo-card');
+      if (target) target.classList.remove('drag-over');
+    });
+
+    grid.addEventListener('drop', e => {
+      e.preventDefault();
+      const target = e.target.closest('.photo-card');
+      if (!target || !dragged || target === dragged) return;
+      target.classList.remove('drag-over');
+      const cards = Array.from(grid.querySelectorAll('.photo-card'));
+      const fromIdx = cards.indexOf(dragged);
+      const toIdx   = cards.indexOf(target);
+      if (fromIdx < toIdx) target.after(dragged);
+      else target.before(dragged);
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const order = Array.from(grid.querySelectorAll('.photo-card')).map(c => parseInt(c.dataset.pk));
+      const csrf  = document.querySelector('[name=csrfmiddlewaretoken]').value;
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+      fetch(REORDER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ order }),
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.ok) { exitReorder(); }
+        else { saveBtn.disabled = false; saveBtn.textContent = 'Save Order'; alert('Save failed.'); }
+      })
+      .catch(() => { saveBtn.disabled = false; saveBtn.textContent = 'Save Order'; alert('Save failed.'); });
+    });
+  })();
 
   // ── Edit modal ────────────────────────────────────────────────────────────
   document.querySelectorAll('.edit-photo-btn').forEach(btn => {
