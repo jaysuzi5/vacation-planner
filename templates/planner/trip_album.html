@@ -258,6 +258,8 @@
       <option value="6000" selected>6s</option>
       <option value="8000">8s</option>
       <option value="12000">12s</option>
+      <option value="20000">20s</option>
+      <option value="60000">60s</option>
     </select>
     <button class="ss-ctrl ss-active" id="ss-kb-toggle" title="Toggle Ken Burns zoom">&#8690;</button>
     <button class="ss-ctrl ss-active" id="ss-music-toggle" title="Toggle music">&#9835;</button>
@@ -647,7 +649,9 @@
 
     ss.addEventListener('click', e => {
       if (!e.target.closest('.ss-controls') && !e.target.closest('#ss-ctrl-toggle') && !e.target.closest('#ss-close')) {
-        ss.classList.contains('ctrl-hidden') ? showControls() : hideControls();
+        clearTimeout(timer);
+        showSlide(ssIdx + 1);
+        if (playing) scheduleNext();
       }
     });
 

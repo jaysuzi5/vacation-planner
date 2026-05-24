@@ -68,8 +68,12 @@ class DashboardView(LoginRequiredMixin, ListView):
             Vacation.objects.filter(base, status=Vacation.STATUS_BOOKED)
             .distinct().order_by('start_date')
         )
-        review = list(
-            Vacation.objects.filter(base, status=Vacation.STATUS_REVIEW)
+        planning = list(
+            Vacation.objects.filter(base, status=Vacation.STATUS_PLANNING)
+            .distinct().order_by(F('start_date').asc(nulls_last=True))
+        )
+        considering = list(
+            Vacation.objects.filter(base, status=Vacation.STATUS_CONSIDERING)
             .distinct().order_by(F('start_date').asc(nulls_last=True))
         )
         taken = list(
@@ -77,16 +81,21 @@ class DashboardView(LoginRequiredMixin, ListView):
             .distinct().order_by('-start_date')
         )
         ctx['booked_vacations'] = booked
-        ctx['review_vacations'] = review
+        ctx['planning_vacations'] = planning
+        ctx['considering_vacations'] = considering
         ctx['taken_vacations'] = taken
 
         ctx['booked_total_budget'] = sum(v.total_budget for v in booked)
         ctx['booked_total_actual'] = sum(v.total_actual for v in booked)
         ctx['booked_remaining'] = ctx['booked_total_budget'] - ctx['booked_total_actual']
 
-        review_budget = sum(v.total_budget for v in review)
-        ctx['review_total_budget'] = review_budget
-        ctx['review_avg_budget'] = round(review_budget / len(review)) if review else 0
+        planning_budget = sum(v.total_budget for v in planning)
+        ctx['planning_total_budget'] = planning_budget
+        ctx['planning_avg_budget'] = round(planning_budget / len(planning)) if planning else 0
+
+        considering_budget = sum(v.total_budget for v in considering)
+        ctx['considering_total_budget'] = considering_budget
+        ctx['considering_avg_budget'] = round(considering_budget / len(considering)) if considering else 0
 
         taken_budget = sum(v.total_budget for v in taken)
         taken_actual = sum(v.total_actual for v in taken)
@@ -112,7 +121,7 @@ class DashboardView(LoginRequiredMixin, ListView):
         saved_amount = savings_obj.amount + sum(s.amount for s in family_savings_list)
 
         upcoming = sorted(
-            booked + review,
+            booked + planning,
             key=lambda v: (v.start_date is None, v.start_date or _date.max)
         )
 
@@ -168,8 +177,8 @@ class DashboardView(LoginRequiredMixin, ListView):
         ctx['booked_still_needed'] = sum(
             r['still_needed'] for r in financial_rows if r['vacation'].status == Vacation.STATUS_BOOKED
         )
-        ctx['review_still_needed'] = sum(
-            r['still_needed'] for r in financial_rows if r['vacation'].status == Vacation.STATUS_REVIEW
+        ctx['planning_still_needed'] = sum(
+            r['still_needed'] for r in financial_rows if r['vacation'].status == Vacation.STATUS_PLANNING
         )
 
         # Monthly contribution — pool own + family
@@ -216,7 +225,7 @@ class DashboardView(LoginRequiredMixin, ListView):
                     row['pct_shortage'] = 0
 
             trip_events = {}
-            for v in booked + review:
+            for v in booked + planning:
                 if v.start_date:
                     key = (v.start_date.year, v.start_date.month)
                     cost = max(Decimal('0.00'), v.total_budget - v.total_actual)
@@ -225,7 +234,7 @@ class DashboardView(LoginRequiredMixin, ListView):
                     trip_events[key]['names'].append(v.name)
                     trip_events[key]['cost'] += cost
 
-            trip_dates = [v.start_date for v in booked + review if v.start_date]
+            trip_dates = [v.start_date for v in booked + planning if v.start_date]
             if trip_dates:
                 last_date = max(trip_dates)
                 end_year, end_month = last_date.year, last_date.month + 1

@@ -8,11 +8,13 @@ from django.urls import reverse
 
 
 class Vacation(models.Model):
-    STATUS_REVIEW = 'review'
+    STATUS_PLANNING = 'planning'
+    STATUS_CONSIDERING = 'considering'
     STATUS_BOOKED = 'booked'
     STATUS_TAKEN = 'taken'
     STATUS_CHOICES = [
-        (STATUS_REVIEW, 'In Review'),
+        (STATUS_PLANNING, 'Planning'),
+        (STATUS_CONSIDERING, 'Considering'),
         (STATUS_BOOKED, 'Booked'),
         (STATUS_TAKEN, 'Taken'),
     ]
@@ -22,7 +24,7 @@ class Vacation(models.Model):
     name = models.CharField(max_length=200)
     start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
-    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_REVIEW)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PLANNING)
     notes = models.TextField(blank=True)
 
     # Budget
@@ -95,7 +97,8 @@ class Vacation(models.Model):
     @property
     def status_badge_class(self):
         return {
-            self.STATUS_REVIEW: 'bg-warning text-dark',
+            self.STATUS_PLANNING: 'bg-warning text-dark',
+            self.STATUS_CONSIDERING: 'bg-secondary',
             self.STATUS_BOOKED: 'bg-primary',
             self.STATUS_TAKEN: 'bg-success',
         }.get(self.status, 'bg-secondary')
