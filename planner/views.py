@@ -21,7 +21,7 @@ from django.views.generic import (
 from .models import (
     Vacation, Day, Expense, JournalEntry,
     DayPhoto, PhotoCategory, TripVideo, SiteConfig,
-    VacationSummary, VacationSavings, FamilyLink,
+    VacationSummary, VacationSavings, SavingsContributionRange, FamilyLink,
 )
 from .forms import VacationForm, DayForm, ExpenseForm
 
@@ -107,17 +107,41 @@ class DashboardView(LoginRequiredMixin, ListView):
 
         # Financial overview
         today = _date.today()
-        savings_obj, _ = VacationSavings.objects.get_or_create(
+        savings_obj, _ = VacationSavings.objects.prefetch_related('contribution_ranges').get_or_create(
             user=user, defaults={'amount': Decimal('0.00')}
         )
 
         # Pool savings across family members
         family_savings_qs = (
-            VacationSavings.objects.filter(user__in=family_pks).select_related('user')
+            VacationSavings.objects.filter(user__in=family_pks)
+                .select_related('user').prefetch_related('contribution_ranges')
             if family_pks else VacationSavings.objects.none()
         )
         family_savings_list = list(family_savings_qs)
-        ctx['family_savings_breakdown'] = [(s.user, s.amount, s.monthly_contribution) for s in family_savings_list]
+        all_savings_objs = [savings_obj] + family_savings_list
+
+        def _contribution_for_date(savings, target_date):
+            for r in savings.contribution_ranges.all():
+                if r.start_date <= target_date and (r.end_date is None or r.end_date >= target_date):
+                    return r.amount
+            return None
+
+        def _pooled_contribution_for_date(target_date):
+            total = Decimal('0')
+            found = False
+            for s in all_savings_objs:
+                amt = _contribution_for_date(s, target_date)
+                if amt is not None:
+                    total += amt
+                    found = True
+            return total if found else None
+
+        today_rate = _pooled_contribution_for_date(today)
+        today_my_rate = _contribution_for_date(savings_obj, today)
+
+        ctx['family_savings_breakdown'] = [
+            (s.user, s.amount, _contribution_for_date(s, today)) for s in family_savings_list
+        ]
         saved_amount = savings_obj.amount + sum(s.amount for s in family_savings_list)
 
         upcoming = sorted(
@@ -181,14 +205,13 @@ class DashboardView(LoginRequiredMixin, ListView):
             r['still_needed'] for r in financial_rows if r['vacation'].status == Vacation.STATUS_PLANNING
         )
 
-        # Monthly contribution — pool own + family
+        # Monthly contribution — pool own + family based on today's active ranges
         ctx['my_savings_amount'] = savings_obj.amount
-        ctx['my_monthly_contribution'] = savings_obj.monthly_contribution
-        ctx['my_monthly_contribution_set'] = savings_obj.monthly_contribution is not None
+        ctx['my_contribution_ranges'] = list(savings_obj.contribution_ranges.all())
+        ctx['my_monthly_contribution'] = today_my_rate
+        ctx['my_monthly_contribution_set'] = today_my_rate is not None
 
-        all_monthly = [savings_obj.monthly_contribution] + [s.monthly_contribution for s in family_savings_list]
-        set_monthly = [m for m in all_monthly if m is not None]
-        monthly_contribution = sum(set_monthly) if set_monthly else None
+        monthly_contribution = today_rate
         ctx['monthly_contribution'] = monthly_contribution
         ctx['monthly_contribution_set'] = monthly_contribution is not None
 
@@ -199,6 +222,17 @@ class DashboardView(LoginRequiredMixin, ListView):
             ctx['monthly_difference_int'] = diff_int
             ctx['monthly_difference_abs'] = abs(diff_int)
 
+            def _sum_contributions(from_offset, to_offset):
+                total = 0.0
+                for i in range(from_offset, to_offset):
+                    m = today.month - 1 + i
+                    yr = today.year + m // 12
+                    mo_num = m % 12 + 1
+                    rate = _pooled_contribution_for_date(_date(yr, mo_num, 1))
+                    if rate is not None:
+                        total += float(rate)
+                return total
+
             # Per-row three-way coverage: green (saved), blue (projected), red (shortage)
             actual_pool_f = float(saved_amount)
             proj_pool_f = float(saved_amount)
@@ -207,7 +241,7 @@ class DashboardView(LoginRequiredMixin, ListView):
                 budget_f = float(row['budget_needed'])
                 mo = row['months_until']
                 if mo is not None and mo > prev_mo:
-                    proj_pool_f += float(monthly_contribution) * (mo - prev_mo)
+                    proj_pool_f += _sum_contributions(prev_mo, mo)
                     prev_mo = mo
                 green_f = min(actual_pool_f, budget_f)
                 actual_pool_f = max(0.0, actual_pool_f - green_f)
@@ -247,7 +281,9 @@ class DashboardView(LoginRequiredMixin, ListView):
 
                 while (cur_year, cur_month) <= (end_year, end_month):
                     if idx > 0:
-                        balance += float(monthly_contribution)
+                        month_rate = _pooled_contribution_for_date(_date(cur_year, cur_month, 1))
+                        if month_rate is not None:
+                            balance += float(month_rate)
                     key = (cur_year, cur_month)
                     if key in trip_events:
                         balance -= float(trip_events[key]['cost'])
@@ -549,17 +585,35 @@ class UpdateSavingsView(LoginRequiredMixin, View):
             amount = Decimal(request.POST.get('amount', '0'))
         except InvalidOperation:
             amount = Decimal('0.00')
-        try:
-            monthly_raw = request.POST.get('monthly_contribution', '').strip()
-            monthly = Decimal(monthly_raw) if monthly_raw else None
-            if monthly is not None:
-                monthly = max(Decimal('0.00'), monthly)
-        except InvalidOperation:
-            monthly = None
+
         obj, _ = VacationSavings.objects.get_or_create(user=request.user)
         obj.amount = max(Decimal('0.00'), amount)
-        obj.monthly_contribution = monthly
         obj.save()
+
+        # Rebuild contribution ranges from numbered POST fields
+        obj.contribution_ranges.all().delete()
+        i = 0
+        while True:
+            start_raw = request.POST.get(f'range_start_{i}', '').strip()
+            if not start_raw:
+                break
+            end_raw = request.POST.get(f'range_end_{i}', '').strip()
+            amount_raw = request.POST.get(f'range_amount_{i}', '').strip()
+            try:
+                start = _date.fromisoformat(start_raw)
+                end = _date.fromisoformat(end_raw) if end_raw else None
+                range_amount = Decimal(amount_raw) if amount_raw else None
+                if range_amount is not None and range_amount >= 0:
+                    SavingsContributionRange.objects.create(
+                        savings=obj,
+                        start_date=start,
+                        end_date=end,
+                        amount=range_amount,
+                    )
+            except (ValueError, InvalidOperation):
+                pass
+            i += 1
+
         return redirect(reverse('dashboard'))
 
 

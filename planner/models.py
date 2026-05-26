@@ -301,11 +301,24 @@ class Expense(models.Model):
 class VacationSavings(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='vacation_savings')
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-    monthly_contribution = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.user.email} — ${self.amount}"
+
+
+class SavingsContributionRange(models.Model):
+    savings = models.ForeignKey(VacationSavings, on_delete=models.CASCADE, related_name='contribution_ranges')
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        ordering = ['start_date']
+
+    def __str__(self):
+        end = self.end_date.isoformat() if self.end_date else 'open'
+        return f"{self.savings.user.email} ${self.amount}/mo [{self.start_date}–{end}]"
 
 
 class FamilyLink(models.Model):
