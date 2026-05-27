@@ -263,6 +263,18 @@
                   {% endif %}
                 </div>
               </div>
+              {% if my_contribution_ranges %}
+              <div class="mb-3">
+                {% for r in my_contribution_ranges|slice:":3" %}
+                <div class="d-flex justify-content-between align-items-center py-1 {% if not forloop.last %}border-bottom{% endif %}" style="font-size:.8rem;">
+                  <span class="text-muted">
+                    {{ r.start_date|date:"M Y" }}{% if r.end_date %} – {{ r.end_date|date:"M Y" }}{% else %} onwards{% endif %}
+                  </span>
+                  <span class="fw-semibold text-success">${{ r.amount|floatformat:0 }}/mo</span>
+                </div>
+                {% endfor %}
+              </div>
+              {% endif %}
               <div class="mt-auto text-center">
                 <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#savingsModal">
                   <i class="bi bi-pencil me-1"></i>Update Savings
