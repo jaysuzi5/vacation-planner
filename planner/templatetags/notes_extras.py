@@ -38,6 +38,8 @@ def _alignments(separator_line):
             aligns.append('left')
         else:
             aligns.append('')
+    if aligns:
+        aligns[0] = ''
     return aligns
 
 
