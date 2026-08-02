@@ -24,6 +24,7 @@ from .models import (
     VacationSummary, VacationSavings, SavingsContributionRange, FamilyLink,
 )
 from .forms import VacationForm, DayForm, ExpenseForm
+from .templatetags.notes_extras import render_notes
 
 
 class OwnerRequiredMixin:
@@ -1011,7 +1012,7 @@ class SummaryItineraryTemplateView(LoginRequiredMixin, View):
         days = vacation.days.prefetch_related('journal_entries').order_by('date')
         parts = []
         if vacation.notes:
-            parts.append(f'<p>{vacation.notes}</p>\n')
+            parts.append(f'{render_notes(vacation.notes)}\n')
         for day in days:
             parts.append(f'<h2>{day.date.strftime("%A, %B %-d, %Y")}</h2>\n')
             if day.lodging:
@@ -1019,7 +1020,7 @@ class SummaryItineraryTemplateView(LoginRequiredMixin, View):
             if day.excursion:
                 parts.append(f'<p><strong>Excursion:</strong> {day.excursion}</p>\n')
             if day.notes:
-                parts.append(f'<p>{day.notes}</p>\n')
+                parts.append(f'{render_notes(day.notes)}\n')
             for entry in day.journal_entries.all():
                 parts.append(f'<p>{entry.text}</p>\n')
             parts.append('\n')

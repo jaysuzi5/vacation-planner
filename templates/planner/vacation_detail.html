@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load notes_extras %}
 {% block title %}{{ vacation.name }} — Vacation Planner{% endblock %}
 
 {% block content %}
@@ -147,7 +148,7 @@
         </div>
         <div class="card-body">
           {% if vacation.notes %}
-          <div class="trip-notes">{{ vacation.notes|linebreaks }}</div>
+          <div class="trip-notes">{{ vacation.notes|notes_html }}</div>
           {% else %}
           <p class="text-muted fst-italic mb-0">No trip notes yet. <a href="{% url 'vacation_edit' vacation.pk %}">Add some.</a></p>
           {% endif %}
@@ -184,7 +185,10 @@
         {% endif %}
 
         {% if day.notes %}
-        <p class="mb-3 text-muted small"><i class="bi bi-chat-left-text me-1"></i>{{ day.notes|linebreaksbr }}</p>
+        <div class="mb-3 text-muted small day-notes d-flex">
+          <i class="bi bi-chat-left-text me-1"></i>
+          <div class="flex-grow-1" style="min-width:0;">{{ day.notes|notes_html }}</div>
+        </div>
         {% endif %}
 
         {% if day.expenses.all %}

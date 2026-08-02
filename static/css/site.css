@@ -258,6 +258,51 @@ body {
   line-height: 1.7;
 }
 
+/* Markdown tables inside notes */
+.notes-table-wrap {
+  margin-bottom: 0.75rem;
+}
+
+.notes-table {
+  margin-bottom: 0;
+  vertical-align: top;
+}
+
+.notes-table th,
+.notes-table td {
+  padding: 0.4rem 0.6rem;
+  line-height: 1.5;
+}
+
+.notes-table th {
+  white-space: nowrap;
+}
+
+.notes-table td:first-child {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.day-notes p:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 767px) {
+  .notes-table {
+    font-size: 0.8125rem;
+  }
+
+  .notes-table th,
+  .notes-table td {
+    padding: 0.35rem 0.4rem;
+  }
+
+  .notes-table td:first-child {
+    white-space: normal;
+    min-width: 5.5rem;
+  }
+}
+
 /* Responsive table wrapper for budget form */
 @media (max-width: 575px) {
   .auth-card {
