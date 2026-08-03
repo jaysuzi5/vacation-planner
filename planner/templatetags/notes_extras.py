@@ -1,4 +1,5 @@
 import re
+from urllib.parse import unquote, urlsplit
 
 from django import template
 from django.utils.html import escape
@@ -10,6 +11,12 @@ SEPARATOR_RE = re.compile(r'^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$')
 BOLD_RE = re.compile(r'\*\*(.+?)\*\*')
 ITALIC_RE = re.compile(r'(?<!\*)\*(?!\s)([^*]+?)(?<!\s)\*(?!\*)')
 CODE_RE = re.compile(r'`([^`]+?)`')
+LINK_RE = re.compile(
+    r'\[(?P<label>[^\]]+)\]\((?P<md_url>https?://[^\s)]+)\)'
+    r'|(?P<url>https?://[^\s<>"]+)'
+)
+TRAILING_PUNCT = '.,;:!?)]}'
+LABEL_MAX = 40
 
 
 def _is_row(line):
@@ -43,12 +50,55 @@ def _alignments(separator_line):
     return aligns
 
 
+def short_link_label(url):
+    """Shorten a URL to something like 'google.maps' or 'example.com'."""
+    parts = urlsplit(url)
+    host = parts.netloc.lower().split('@')[-1].split(':')[0]
+    if host.startswith('www.'):
+        host = host[4:]
+    segments = [seg for seg in parts.path.split('/') if seg]
+    pieces = host.split('.')
+    base = pieces[-2] if len(pieces) > 1 else host
+    label = f'{base}.{unquote(segments[0])}' if segments else host
+    if len(label) > LABEL_MAX:
+        label = label[:LABEL_MAX - 1] + '…'
+    return label
+
+
+def _anchor(url, label=None):
+    href = escape(url)
+    text = escape(label) if label else escape(short_link_label(url))
+    return (
+        f'<a href="{href}" target="_blank" rel="noopener noreferrer" '
+        f'class="notes-link">{text}</a>'
+    )
+
+
 def _inline(text):
-    out = escape(text)
-    out = CODE_RE.sub(r'<code>\1</code>', out)
-    out = BOLD_RE.sub(r'<strong>\1</strong>', out)
-    out = ITALIC_RE.sub(r'<em>\1</em>', out)
-    return out
+    anchors = []
+    out = []
+    pos = 0
+    for match in LINK_RE.finditer(text):
+        out.append(escape(text[pos:match.start()]))
+        if match.group('md_url'):
+            html = _anchor(match.group('md_url'), match.group('label'))
+            pos = match.end()
+        else:
+            url = match.group('url')
+            stripped = url.rstrip(TRAILING_PUNCT)
+            pos = match.end() - (len(url) - len(stripped))
+            html = _anchor(stripped)
+        out.append(f'\x00{len(anchors)}\x00')
+        anchors.append(html)
+    out.append(escape(text[pos:]))
+
+    result = ''.join(out)
+    result = CODE_RE.sub(r'<code>\1</code>', result)
+    result = BOLD_RE.sub(r'<strong>\1</strong>', result)
+    result = ITALIC_RE.sub(r'<em>\1</em>', result)
+    for index, html in enumerate(anchors):
+        result = result.replace(f'\x00{index}\x00', html)
+    return result
 
 
 def _cell_html(tag, value, align):

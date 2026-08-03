@@ -258,6 +258,11 @@ body {
   line-height: 1.7;
 }
 
+/* Shortened links inside notes */
+.notes-link {
+  word-break: break-word;
+}
+
 /* Markdown tables inside notes */
 .notes-table-wrap {
   margin-bottom: 0.75rem;
