@@ -183,14 +183,20 @@ class DashboardView(LoginRequiredMixin, ListView):
                 'pct_shortage': 100 - pct_covered,
             })
 
-        # Correct formula: minimum monthly M so the running balance never goes negative.
+        # Minimum monthly M so the running balance never goes negative.
         # For each trip i (ordered by date): M >= max(0, (cumulative_cost_i - saved_amount) / months_i)
+        # Trips in the current month (or already started) have months_until == 0 — no monthly
+        # amount can fund them, but their cost still drains the pool, so they must be counted
+        # in the cumulative total for every later trip.
         cumulative_needed = Decimal('0')
         total_monthly_needed = Decimal('0')
         for row in financial_rows:
-            if row['months_until'] is not None and row['months_until'] > 0:
-                cumulative_needed += row['budget_needed']
-                required = max(Decimal('0'), (cumulative_needed - saved_amount) / row['months_until'])
+            months = row['months_until']
+            if months is None:
+                continue
+            cumulative_needed += row['budget_needed']
+            if months > 0:
+                required = max(Decimal('0'), (cumulative_needed - saved_amount) / months)
                 if required > total_monthly_needed:
                     total_monthly_needed = required
         total_monthly_needed = total_monthly_needed.quantize(Decimal('0.01'))

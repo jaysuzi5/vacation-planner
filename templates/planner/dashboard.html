@@ -657,6 +657,7 @@ document.addEventListener('DOMContentLoaded', function () {
         scales: {
           x: { ticks: { color: textColor }, grid: { color: gridColor } },
           y: {
+            beginAtZero: true,
             ticks: { color: textColor, callback: v => '$' + v.toLocaleString() },
             grid: { color: gridColor },
           },
