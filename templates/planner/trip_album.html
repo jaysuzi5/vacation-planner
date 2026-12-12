@@ -131,15 +131,15 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-cloud-upload me-2"></i>Add Photo</h5>
+        <h5 class="modal-title"><i class="bi bi-cloud-upload me-2"></i>Add Photos</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form method="post" enctype="multipart/form-data" id="uploadForm">
         {% csrf_token %}
         <div class="modal-body">
           <div class="mb-3">
-            <label class="form-label fw-semibold">Photo</label>
-            <input type="file" name="image" class="form-control" accept="image/*" required>
+            <label class="form-label fw-semibold">Photos <span class="fw-normal text-muted">(up to {{ max_photo_upload }})</span></label>
+            <input type="file" name="image" class="form-control" accept="image/*" required multiple data-max-files="{{ max_photo_upload }}" onchange="if(this.files.length>+this.dataset.maxFiles){alert('You can upload at most '+this.dataset.maxFiles+' photos at a time.');this.value='';}">
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">Caption <span class="fw-normal text-muted">(optional)</span></label>

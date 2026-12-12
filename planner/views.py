@@ -4,6 +4,7 @@ import uuid
 from collections import defaultdict
 from datetime import date as _date
 from decimal import Decimal, InvalidOperation
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
@@ -666,6 +667,22 @@ class JournalEntryApiView(LoginRequiredMixin, View):
             return JsonResponse({'error': str(e)}, status=400)
 
 
+def _uploaded_images(request):
+    imgs = request.FILES.getlist('image')
+    limit = settings.MAX_PHOTO_UPLOAD_COUNT
+    if not imgs:
+        messages.warning(request, 'No file selected.')
+        return []
+    if len(imgs) > limit:
+        messages.warning(request, f'You can upload at most {limit} photos at a time.')
+        return []
+    return imgs
+
+
+def _photos_added_msg(n):
+    return 'Photo added.' if n == 1 else f'{n} photos added.'
+
+
 class DayJournalView(LoginRequiredMixin, View):
     def _get_day(self, request, pk):
         day = get_object_or_404(Day.objects.select_related('vacation'), pk=pk)
@@ -681,6 +698,7 @@ class DayJournalView(LoginRequiredMixin, View):
             'journal_entries': day.journal_entries.all(),
             'photos': day.day_photos.all(),
             'is_owner': day.vacation.user == request.user,
+            'max_photo_upload': settings.MAX_PHOTO_UPLOAD_COUNT,
         })
 
     def post(self, request, pk):
@@ -694,18 +712,17 @@ class DayJournalView(LoginRequiredMixin, View):
             else:
                 messages.warning(request, 'Entry cannot be blank.')
         elif action == 'upload':
-            img = request.FILES.get('image')
-            if img:
-                DayPhoto.objects.create(
-                    vacation=day.vacation,
-                    day=day,
-                    image=img,
-                    caption=request.POST.get('caption', ''),
-                    comment=request.POST.get('comment', ''),
-                )
-                messages.success(request, 'Photo added.')
-            else:
-                messages.warning(request, 'No file selected.')
+            imgs = _uploaded_images(request)
+            if imgs:
+                for img in imgs:
+                    DayPhoto.objects.create(
+                        vacation=day.vacation,
+                        day=day,
+                        image=img,
+                        caption=request.POST.get('caption', ''),
+                        comment=request.POST.get('comment', ''),
+                    )
+                messages.success(request, _photos_added_msg(len(imgs)))
         return redirect('day_journal', pk=day.pk)
 
 
@@ -776,22 +793,22 @@ class PhotoAlbumView(LoginRequiredMixin, View):
             'photos': photos,
             'categories': categories,
             'is_owner': vacation.user == request.user,
+            'max_photo_upload': settings.MAX_PHOTO_UPLOAD_COUNT,
         })
 
     def post(self, request, pk):
         vacation = self._get_vacation(request, pk)
-        img = request.FILES.get('image')
-        if img:
-            photo = DayPhoto.objects.create(
-                vacation=vacation,
-                image=img,
-                caption=request.POST.get('caption', '').strip(),
-                comment=request.POST.get('comment', '').strip(),
-            )
-            _apply_categories(photo, vacation, request.POST)
-            messages.success(request, 'Photo added.')
-        else:
-            messages.warning(request, 'No file selected.')
+        imgs = _uploaded_images(request)
+        if imgs:
+            for img in imgs:
+                photo = DayPhoto.objects.create(
+                    vacation=vacation,
+                    image=img,
+                    caption=request.POST.get('caption', '').strip(),
+                    comment=request.POST.get('comment', '').strip(),
+                )
+                _apply_categories(photo, vacation, request.POST)
+            messages.success(request, _photos_added_msg(len(imgs)))
         return redirect('photo_album', pk=vacation.pk)
 
 

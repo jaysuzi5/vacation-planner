@@ -95,7 +95,8 @@
           <form method="post" enctype="multipart/form-data" class="mb-4">
             {% csrf_token %}
             <input type="hidden" name="action" value="upload">
-            <input type="file" class="form-control mb-2" name="image" accept="image/*" required>
+            <input type="file" class="form-control mb-1" name="image" accept="image/*" required multiple data-max-files="{{ max_photo_upload }}" onchange="if(this.files.length>+this.dataset.maxFiles){alert('You can upload at most '+this.dataset.maxFiles+' photos at a time.');this.value='';}">
+            <div class="form-text mb-2">Select up to {{ max_photo_upload }} photos.</div>
             <input type="text" class="form-control mb-2" name="caption" placeholder="Caption (optional)">
             <textarea class="form-control mb-2" name="comment" rows="2" placeholder="Comment (optional)"></textarea>
             <button type="submit" class="btn btn-outline-primary btn-sm">
