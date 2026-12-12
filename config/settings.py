@@ -130,7 +130,7 @@ CSRF_TRUSTED_ORIGINS = env.list(
     default=['http://localhost:8000', 'http://127.0.0.1:8000'],
 )
 
-MAX_PHOTO_UPLOAD_COUNT = env.int('MAX_PHOTO_UPLOAD_COUNT', default=20)
+MAX_PHOTO_UPLOAD_COUNT = env.int('MAX_PHOTO_UPLOAD_COUNT', default=10)
 
 # Logging
 LOGGING = {
